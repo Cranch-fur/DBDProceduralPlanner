@@ -1,0 +1,69 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>DBDProceduralPlanner</RootNamespace>
+    <AssemblyName>DBDProceduralPlanner</AssemblyName>
+    <ApplicationIcon>Icon.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <Product>DBDProceduralPlanner</Product>
+    <AssemblyTitle>DBDProceduralPlanner</AssemblyTitle>
+    <Description>Plans the tile maps of Dead by Daylight procedural maps, read straight from the game's archives, in 2D and 3D.</Description>
+    <Authors>Cranch the wolf</Authors>
+    <Company>Cranch the wolf</Company>
+    <Copyright>Cranch the wolf 2026</Copyright>
+    <Version>1.0.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0.0</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- Publishing puts the program and every library it uses into one DBDProceduralPlanner.exe. -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Libraries' translated error messages aren't needed, the tool has its own languages. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CUE4Parse" Version="1.2.2.202611" />
+    <!-- Writes a map back into the game's .uasset / .uexp of it, CUE4Parse only reads. -->
+    <PackageReference Include="UAssetAPI" Version="1.1.0" />
+    <!-- Lifts the transitive copy above the version with the known vulnerability. -->
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="11.0.0" />
+  </ItemGroup>
+
+  <!-- LightWinUI3, the .NET 8 build, kept next to the solution. -->
+  <ItemGroup>
+    <Reference Include="LightWinUI3">
+      <HintPath>..\Libraries\LightWinUI3.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Languages\*.json" LogicalName="Languages.%(Filename).json" />
+    <EmbeddedResource Include="Icon.ico" LogicalName="Icon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="MainForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="MainForm.Designer.cs">
+      <DependentUpon>MainForm.cs</DependentUpon>
+    </Compile>
+  </ItemGroup>
+
+</Project>
