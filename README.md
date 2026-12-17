@@ -36,4 +36,4 @@ Version 1.0
 
 ## How the game builds its maps
 
-How Dead by Daylight turns a template into a map, tile by tile, with rotation, paths, exits and the rest, is explained in [README_Tiles.md](README_Tiles.md).
+Is explained in [README_Tiles.md](README_Tiles.md).
