@@ -13,6 +13,10 @@ using CUE4Parse.UE4.Assets.Exports.StaticMesh;
 using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.Objects.Core.Math;
 using CUE4Parse.UE4.Objects.UObject;
+using CUE4Parse.UE4.Versions;
+
+using PackageAsset = UAssetAPI.UAsset;
+using PackageExportData = UAssetAPI.ExportTypes.Export;
 
 
 
@@ -175,7 +179,11 @@ namespace DBDProceduralPlanner
         private static readonly string[] skippedMeshNames = new string[] { "Grass", "Weed", "Clover", "_shadow", "Blocker", "Collision" };
 
         private readonly DefaultFileProvider provider;
+        private readonly EGame game;
         private readonly object sync = new object();
+
+        /* Packages read again with UAssetAPI for the instances the archive reader leaves out, null for those that couldn't be read. */
+        private readonly Dictionary<string, PackageAsset> storedPackages = new Dictionary<string, PackageAsset>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, MeshGeometry> meshes = new Dictionary<string, MeshGeometry>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, TileModel> models = new Dictionary<string, TileModel>(StringComparer.OrdinalIgnoreCase);
         private Dictionary<string, UObject> baseSpawners = null;
@@ -186,6 +194,7 @@ namespace DBDProceduralPlanner
         public TileModelReader(GameArchive archive)
         {
             this.provider = archive.Provider;
+            this.game = archive.Game;
         }
 
 
@@ -727,8 +736,11 @@ namespace DBDProceduralPlanner
             Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (UObject node in exports.Where(export => export.ExportType == "SCS_Node"))
             {
+                /* InternalVariableName in newer engines, VariableName in 4.13. */
                 string template = GetReferenceName(node.GetOrDefault<FPackageIndex>("ComponentTemplate", null));
                 string variable = GameArchive.GetPropertyText(node, "InternalVariableName");
+                if (variable.Length == 0)
+                    variable = GameArchive.GetPropertyText(node, "VariableName");
                 if (template.Length > 0 && variable.Length > 0)
                     names[template] = variable;
             }
@@ -1137,11 +1149,136 @@ namespace DBDProceduralPlanner
                 return;
             }
 
-            if (instanced == null || instanced.PerInstanceSMData == null)
-                return;
+            if (instanced != null && instanced.PerInstanceSMData != null && instanced.PerInstanceSMData.Length > 0)
+            {
+                foreach (FTransform instance in instanced.PerInstanceSMData.Select(data => data.TransformData))
+                    model.Parts.Add(new MeshInstance(mesh, CreateTransform(instance) * transform));
 
-            foreach (FTransform instance in instanced.PerInstanceSMData.Select(data => data.TransformData))
-                model.Parts.Add(new MeshInstance(mesh, CreateTransform(instance) * transform));
+                return;
+            }
+
+            foreach (Matrix4x4 instance in this.ReadStoredInstances(component))
+                model.Parts.Add(new MeshInstance(mesh, instance * transform));
+        }
+
+
+        /*
+            * The instances of an instanced component as its package stores them, for engines whose instance data the archive reader leaves
+            * out (4.13 stores each instance as a matrix with two light map offsets).
+            * They follow the component's properties as one bulk array: its element size (64, or 80 with the offsets), its count, then the
+            * elements, each starting with the instance's matrix. The array is found by its shape, and by its count when the component says
+            * how many instances it has.
+        */
+        private List<Matrix4x4> ReadStoredInstances(UObject component)
+        {
+            List<Matrix4x4> instances = new List<Matrix4x4>();
+            byte[] data = this.GetStoredData(component);
+            if (data == null || data.Length < 8)
+                return instances;
+
+            int expectedCount = component.GetOrDefault<int>("NumBuiltInstances", -1);
+            for (int offset = 0; offset + 8 <= data.Length; offset++)
+            {
+                int elementSize = BitConverter.ToInt32(data, offset);
+                if (elementSize != 64 && elementSize != 80)
+                    continue;
+
+                int count = BitConverter.ToInt32(data, offset + 4);
+                if (count <= 0 || (expectedCount > 0 && count != expectedCount) || (long)count * elementSize > data.Length - offset - 8)
+                    continue;
+
+                List<Matrix4x4> found = new List<Matrix4x4>();
+                for (int i = 0; i < count; i++)
+                {
+                    Matrix4x4 matrix;
+                    if (TryReadInstanceMatrix(data, offset + 8 + i * elementSize, out matrix) == false)
+                        break;
+
+                    found.Add(matrix);
+                }
+
+                if (found.Count == count)
+                    return found;
+            }
+
+            return instances;
+        }
+
+
+        /* An Unreal FMatrix: rows of four floats, the last one the translation, the last column 0, 0, 0, 1. */
+        private static bool TryReadInstanceMatrix(byte[] data, int offset, out Matrix4x4 matrix)
+        {
+            float[] values = new float[16];
+            for (int i = 0; i < 16; i++)
+            {
+                values[i] = BitConverter.ToSingle(data, offset + i * 4);
+                if (float.IsFinite(values[i]) == false)
+                {
+                    matrix = Matrix4x4.Identity;
+                    return false;
+                }
+            }
+
+            matrix = new Matrix4x4(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8], values[9], values[10], values[11], values[12], values[13], values[14], values[15]);
+
+            bool isAffine = Math.Abs(values[3]) < 0.001f && Math.Abs(values[7]) < 0.001f && Math.Abs(values[11]) < 0.001f && Math.Abs(values[15] - 1f) < 0.001f;
+            bool isScaled = new Vector3(values[0], values[1], values[2]).Length() > 0.001f && new Vector3(values[4], values[5], values[6]).Length() > 0.001f && new Vector3(values[8], values[9], values[10]).Length() > 0.001f;
+            bool isNear = Math.Abs(values[12]) < 100000f && Math.Abs(values[13]) < 100000f && Math.Abs(values[14]) < 100000f;
+
+            return isAffine && isScaled && isNear;
+        }
+
+
+        /* What the package stores after a component's properties, read with UAssetAPI; null when the package or the component can't be read. */
+        private byte[] GetStoredData(UObject component)
+        {
+            if (component.Owner == null)
+                return null;
+
+            string packagePath = component.Owner.Name;
+            PackageAsset asset;
+            if (this.storedPackages.TryGetValue(packagePath, out asset) == false)
+            {
+                asset = this.ReadStoredPackage(packagePath);
+                this.storedPackages[packagePath] = asset;
+            }
+
+            if (asset == null)
+                return null;
+
+            PackageExportData export = asset.Exports.FirstOrDefault(candidate => candidate.ObjectName != null && string.Equals(candidate.ObjectName.ToString(), component.Name, StringComparison.Ordinal));
+            return export == null ? null : export.Extras;
+        }
+
+
+        private PackageAsset ReadStoredPackage(string packagePath)
+        {
+            try
+            {
+                IReadOnlyDictionary<string, byte[]> files;
+                if (this.provider.TrySavePackage(packagePath, out files) == false && this.provider.TrySavePackage(packagePath + ".uasset", out files) == false)
+                    return null;
+
+                byte[] uasset = files.Where(file => file.Key.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase)).Select(file => file.Value).FirstOrDefault();
+                byte[] uexp = files.Where(file => file.Key.EndsWith(".uexp", StringComparison.OrdinalIgnoreCase)).Select(file => file.Value).FirstOrDefault();
+                if (PackageExport.IsClassicPackage(uasset) == false)
+                    return null;
+
+                bool isSplit = uexp != null && uexp.Length > 0;
+                using (System.IO.MemoryStream stream = new System.IO.MemoryStream())
+                {
+                    stream.Write(uasset, 0, uasset.Length);
+                    if (isSplit)
+                        stream.Write(uexp, 0, uexp.Length);
+
+                    stream.Position = 0;
+                    return new PackageAsset(new UAssetAPI.AssetBinaryReader(stream, null), PackageExport.GetEngineVersion(this.game), null, isSplit);
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
 

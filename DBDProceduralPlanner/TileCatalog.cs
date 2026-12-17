@@ -65,6 +65,18 @@ namespace DBDProceduralPlanner
         */
         public bool IsCommon { get; set; }
 
+        /*
+            * A stand-in tile (the PlaceHolder switch): it fits any cell of its Type, whatever the cell's Number, Density and Path, and the game
+            * only takes it when no other tile fits, as FSortForBiggestSize puts it behind all of them.
+        */
+        public bool IsPlaceHolder { get; set; }
+
+        /*
+            * A border tile (the game's BorderTile class, which has the Borders list): its fence arms join the border tiles beside it, so it's never
+            * turned at random: ABorderTile::CheckSpawnCondition keeps it at 0° when the cell gives no rotation.
+        */
+        public bool IsBorderTile { get; set; }
+
 
         /* A main building: the one with the basement under it. A map has one, so each main building tile is used at most once. */
         public bool IsMainBuilding
@@ -146,6 +158,9 @@ namespace DBDProceduralPlanner
 
             if (this.IsRotationFixed == false)
             {
+                if (tile.IsBorderTile && fitsStraight)
+                    return 0;
+
                 if (fitsStraight && fitsTurned)
                     return turns * 90;
 
@@ -298,6 +313,14 @@ namespace DBDProceduralPlanner
 
         /* Packages that couldn't be read or aren't tiles. */
         public int SkippedCount { get; private set; }
+
+
+        /*
+            * Old game versions (DBD 1.x, engine 4.13) compare a tile's Number with the cell's as they are, and only load the map's own realm and
+            * the common tiles. Newer ones keep realm tiles numbered by their slot within the realm (1 - 10), the cell by the full Number.
+            * Set by the Legacy tiles switch; matches found before it changed are found again.
+        */
+        public bool IsLegacy { get; set; }
 
 
         public TileCatalog(IEnumerable<TileInfo> tiles, int skippedCount)
@@ -595,29 +618,38 @@ namespace DBDProceduralPlanner
             Size bestSize = new Size(1, 1);
             List<TileInfo> best = new List<TileInfo>();
 
-            /* Escape tiles aren't in the game's tile bank: they don't shape groups, SpawnEscape places them (see PlaceEscape). */
-            foreach (TileInfo tile in fitting.Where(candidate => candidate.IsExit == false && candidate.Width * candidate.Height < areaBelow).OrderByDescending(candidate => candidate.Width * candidate.Height))
+            /*
+                * Escape tiles aren't in the game's tile bank: they don't shape groups, SpawnEscape places them (see PlaceEscape).
+                * Stand-in tiles only when no other tile fits, as the game sorts them behind all others.
+            */
+            foreach (bool isPlaceHolder in new bool[] { false, true })
             {
-                int area = tile.Width * tile.Height;
-                if (area < bestArea)
+                if (best.Count > 0)
                     break;
 
-                /* The way the cell's rotation lays the tile; without a rotation, straight first, then turned. */
-                Size straight = new Size(tile.Width, tile.Height);
-                Size turned = new Size(tile.Height, tile.Width);
-                Size[] sizes = group.IsRotationFixed ? new Size[] { isTurned ? turned : straight } : new Size[] { straight, turned };
-                foreach (Size size in sizes)
+                foreach (TileInfo tile in fitting.Where(candidate => candidate.IsExit == false && candidate.IsPlaceHolder == isPlaceHolder && candidate.Width * candidate.Height < areaBelow).OrderByDescending(candidate => candidate.Width * candidate.Height))
                 {
-                    if (bestArea > 0 && size != bestSize)
-                        continue;
+                    int area = tile.Width * tile.Height;
+                    if (area < bestArea)
+                        break;
 
-                    if (IsFree(map, x, y, size, tile, mapRealm, covered) == false)
-                        continue;
+                    /* The way the cell's rotation lays the tile; without a rotation, straight first, then turned. */
+                    Size straight = new Size(tile.Width, tile.Height);
+                    Size turned = new Size(tile.Height, tile.Width);
+                    Size[] sizes = group.IsRotationFixed ? new Size[] { isTurned ? turned : straight } : new Size[] { straight, turned };
+                    foreach (Size size in sizes)
+                    {
+                        if (bestArea > 0 && size != bestSize)
+                            continue;
 
-                    bestArea = area;
-                    bestSize = size;
-                    best.Add(tile);
-                    break;
+                        if (IsFree(map, x, y, size, tile, mapRealm, covered) == false)
+                            continue;
+
+                        bestArea = area;
+                        bestSize = size;
+                        best.Add(tile);
+                        break;
+                    }
                 }
             }
 
@@ -644,7 +676,7 @@ namespace DBDProceduralPlanner
 
 
         /* Whether every cell of the rectangle is on the map, not covered by another tile yet, and asks for what the tile is. */
-        private static bool IsFree(TileMap map, int x, int y, Size size, TileInfo tile, int mapRealm, bool[] covered)
+        private bool IsFree(TileMap map, int x, int y, Size size, TileInfo tile, int mapRealm, bool[] covered)
         {
             for (int row = y; row < y + size.Height; row++)
             {
@@ -666,7 +698,7 @@ namespace DBDProceduralPlanner
         private IEnumerable<TileInfo> FindCandidates(TileMap map, int x, int y, int mapRealm)
         {
             int number = map.GetNumber(x, y);
-            int realm = number > 0 ? TileMap.GetRealmOfNumber(number) : mapRealm;
+            int realm = number > 0 && this.IsLegacy == false ? TileMap.GetRealmOfNumber(number) : mapRealm;
             if (realm <= 0)
                 yield break;
 
@@ -687,12 +719,13 @@ namespace DBDProceduralPlanner
             * Whether a cell asks for what a tile is, as the game's FTileProperties::EquivalentProperties and CheckSizeRequirement decide it:
             * - Type: the same, or the cell is Any and the tile is Any or a real piece (Forest, Building, Maze, Landmark, Signature), never a Blocker.
             * - Number: the same, unless the cell has none (0), which takes any Number of the map's realm, or the tile stores -1. An escape tile
-            *   takes any Number (SpawnEscape matches it with -1). A common tile only goes by its Number: its realm is the common theme's.
+            *   takes any Number (SpawnEscape matches it with -1). Legacy versions compare the Numbers as they are (see IsLegacy); newer ones
+            *   take a realm tile's Number as its slot within the realm, and a common tile only by -1 or a cell without a Number.
             * - Density: the same, unless either is Unspecified.
             * - Path: the same, Unspecified counting as None on both sides and Orientation only as None on the cell (it only turns the tile).
             *   Oriented crossroads (newer than that code) is taken to ask for crossroads.
         */
-        private static bool IsCellMatch(TileMap map, int x, int y, TileInfo tile, int mapRealm)
+        private bool IsCellMatch(TileMap map, int x, int y, TileInfo tile, int mapRealm)
         {
             TileType type = map.GetTileType(x, y);
             if (type == TileType.None)
@@ -701,9 +734,22 @@ namespace DBDProceduralPlanner
             if (type == TileType.Any ? (tile.Type == TileType.Any || tile.Type >= TileType.Forest) == false : tile.Type != type)
                 return false;
 
+            /* A stand-in skips the other checks (EquivalentProperties with placeHolder set). */
+            if (tile.IsPlaceHolder)
+                return tile.IsCommon || tile.Realm == mapRealm;
+
             int number = map.GetNumber(x, y);
             bool isAnyNumber = tile.Number < 0 || tile.IsExit;
-            if (number > 0)
+            if (this.IsLegacy)
+            {
+                /* The map's realm and the common tiles are all that's loaded; a cell with a Number takes the tiles storing that very Number. */
+                if (tile.IsCommon == false && tile.Realm != mapRealm)
+                    return false;
+
+                if (number > 0 && isAnyNumber == false && tile.Number != number)
+                    return false;
+            }
+            else if (number > 0)
             {
                 if (isAnyNumber == false && (tile.Realm != TileMap.GetRealmOfNumber(number) || tile.Slot != TileMap.GetSlotOfNumber(number)))
                     return false;

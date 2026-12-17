@@ -131,6 +131,7 @@ If a template has a fifth layer, each cell can ask for a **variation**. Some til
 - The older code had no **Weight**: among tiles of the same size, the pick was purely random. Newer tiles store a Weight, and the planner assumes it makes the random pick favor them.
 - Today's escape tiles carry a "spawn priority" (10, 30011, 50011…). It looks like it grows with tile size, which would match "largest first".
 - Tiles in realm folders store their Number either as the slot (1 – 10) or the full Number. A value up to 10 is taken as the slot within the tile's realm.
+- Old versions (engine 4.13, such as 1.6.2) compare Numbers as they are: their generic shack in `00-Common` stores Number 1 and fits the map's cell numbered 1. Newer versions have a shack per map, numbered like the main building, and their common shack stores no Number. In the planner, tick **Legacy tiles** to use the old rules.
 - How many exits a map gets came from a curve in older versions; today it is always two gates (and a hatch).
 
 ---
@@ -180,6 +181,8 @@ pathOk    = placeholder || ignorePath || norm(cell.Path) == norm(tile.Path)   //
 rotOk     = placeholder || cell.Rotation == -1 || tile.Rotation == -1 || equal // tile rotation is always -1
 ```
 - Number semantics [assumed, modern]: tile `Number <= 10` = slot in its folder's realm (`Number = (realm-1)*10 + slot`); `> 10` = absolute.
+- Legacy (planner switch "Legacy tiles"; e.g. 1.6.2 on 4.13): plain equality as above; bank = map theme + common only. 1.6.2 `00-Common/BP_TL_St_16x16_Shack01`: Building, Number 1, MaximumCount 1, MinimumSpacing 1. [modern] 6.7.2 `BP_TL_St_Shack01` (+`_Tutorial`): Building, Number unset (0), same limits; per-map shacks live in realm folders.
+- `PlaceHolder` tiles: skip Number/Density/Path checks; FSortForBiggestSize puts them after all non-placeholders (then TestTile first, then size desc).
 
 ### Build order [`ChangeBuildingState` sequence]
 `GetAvailableTiles → TileAssetLoaded (fill bank) → SpawnRequiredTiles (SpawnEscapeStrategies, SpawnKillerLair) → FillMatrix → SpawnInterTileElements → ...`

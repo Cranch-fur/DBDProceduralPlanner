@@ -110,6 +110,7 @@ namespace DBDProceduralPlanner
                 throw new TemplateException(T("ErrorUassetLayers", layerExports.Count, map.Layers.Count));
 
 
+            RenameMap(asset, mapExport, Path.GetFileNameWithoutExtension(path));
             SetInt(asset, mapExport.Data, "MapWidth", map.Width, mapPropertyOrder);
             SetInt(asset, mapExport.Data, "MapHeight", map.Height, mapPropertyOrder);
             SetDraft(asset, mapExport.Data, map.IsDraft);
@@ -138,6 +139,39 @@ namespace DBDProceduralPlanner
                 if (uexpOut != null)
                     uexpOut.Dispose();
             }
+        }
+
+
+        /*
+            * The map is the object named after its package, so saved under another file name its object is renamed with it, or the game
+            * wouldn't find the map in the package.
+            * The name is changed in the package's name list, which renames everything using it (the layers' outer included); package paths
+            * ending in the old name are changed with it.
+        */
+        private static void RenameMap(UAsset asset, NormalExport mapExport, string name)
+        {
+            string oldName = mapExport.ObjectName.Value.Value;
+            if (string.IsNullOrEmpty(name) || string.Equals(oldName, name, StringComparison.Ordinal))
+                return;
+
+            IReadOnlyList<FString> names = asset.GetNameMapIndexList();
+            for (int i = 0; i < names.Count; i++)
+            {
+                string text = names[i].Value;
+                string renamed = null;
+                if (string.Equals(text, oldName, StringComparison.Ordinal))
+                    renamed = name;
+                else if (text.EndsWith("/" + oldName, StringComparison.Ordinal))
+                    renamed = text.Substring(0, text.Length - oldName.Length) + name;
+
+                if (renamed != null && asset.ContainsNameReference(new FString(renamed)) == false)
+                    asset.SetNameReference(i, new FString(renamed));
+            }
+
+            mapExport.ObjectName = Name(asset, name);
+
+            if (asset.FolderName != null && asset.FolderName.Value != null && asset.FolderName.Value.EndsWith("/" + oldName, StringComparison.Ordinal))
+                asset.FolderName = new FString(asset.FolderName.Value.Substring(0, asset.FolderName.Value.Length - oldName.Length) + name);
         }
 
 

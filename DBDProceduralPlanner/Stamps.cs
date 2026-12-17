@@ -152,7 +152,7 @@ namespace DBDProceduralPlanner
             if (stamp.Kind == StampKind.Clear || catalog == null)
                 return guess;
 
-            List<TileInfo> tiles = catalog.GetRealmTiles(realm).Where(tile => tile.IsExit == false && tile.Number >= 0 && tile.Slot >= 1 && tile.Slot <= TileMap.NumbersPerRealm).ToList();
+            List<TileInfo> tiles = catalog.GetRealmTiles(realm).Where(tile => tile.IsExit == false && tile.IsPlaceHolder == false && tile.Number >= 0 && tile.Slot >= 1 && tile.Slot <= TileMap.NumbersPerRealm).ToList();
             List<TileInfo> kind;
             switch (stamp.Kind)
             {

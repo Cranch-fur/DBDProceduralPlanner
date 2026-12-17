@@ -2,9 +2,9 @@
 
 # DBD Procedural Planner
 
-A Windows tool for looking at and editing the procedural maps of Dead by Daylight. It reads the map layouts straight from your game files, shows them in 2D and in 3D with the game's own tiles, and lets you change them.
+A tool for looking at and editing the procedural maps of Dead by Daylight. It reads the map layouts straight from your game files, shows them in 2D and in 3D with the game's own tiles, and lets you change them.
 
-Version 1.0
+Version 1.1.0
 
 ## Getting started
 
@@ -12,11 +12,14 @@ Version 1.0
 2. Press **Load archives**. The game's maps appear under **Templates**.
 3. Click a map to open it, or press **New map** to start from scratch.
 
+When a mod's archive replaces a map, the map is listed once per archive, with the archive's name. The copy the game doesn't load is marked as overridden, and each copy opens its own file.
+
 ## Looking around
 
 - **2D** shows every cell as a tile with an icon: buildings, forests, mazes, landmarks and border fences.
 - **2D numbers** shows the raw values behind each cell.
 - **3D** builds the map as a scene you can fly around. Tick **Game tiles** to see the real tiles of the game and their spawn points (generators, hooks, totems and so on). Leave it off for quick placeholder blocks.
+- **Legacy tiles** matches tiles by the rules of old game versions (1.x, such as 1.6.2). Tick it when the archives you loaded are from such a version.
 - **Clock** puts the hours 1 to 12 and the directions N, E, S and W around the map, the way competitive players call out positions. 12 o'clock is north.
 
 ## Editing

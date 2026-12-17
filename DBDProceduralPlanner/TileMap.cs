@@ -151,6 +151,9 @@ namespace DBDProceduralPlanner
         /* The package it was read from, e.g. "DeadByDaylight/Content/.../Completed/01-Industrial/Ind_CoalTower.uasset". Empty for a new map. */
         public string TemplatePath { get; set; } = "";
 
+        /* The archive of that package when more than one has it (a map a mod replaces), empty otherwise; see TemplateInfo.Source. */
+        public string TemplateSource { get; set; } = "";
+
         /*
             * The map's Draft switch: the level generation leaves a draft map out, it's only loaded on purpose, through DBD_BuildFromMap.
             * Kept as the package has it; a new map isn't one.
@@ -196,6 +199,7 @@ namespace DBDProceduralPlanner
         {
             TileMap copy = new TileMap(this.Name, this.Width, this.Height);
             copy.TemplatePath = this.TemplatePath;
+            copy.TemplateSource = this.TemplateSource;
             copy.IsDraft = this.IsDraft;
             copy.Layers = this.Layers.Select(layer => layer.Clone()).ToList();
 

@@ -39,6 +39,8 @@ namespace DBDProceduralPlanner
                     writer.WriteNumber("version", formatVersion);
                     writer.WriteString("name", map.Name);
                     writer.WriteString("template", map.TemplatePath);
+                    if (map.TemplateSource.Length > 0)
+                        writer.WriteString("templateSource", map.TemplateSource);
                     if (map.IsDraft)
                         writer.WriteBoolean("draft", true);
                     writer.WriteNumber("width", map.Width);
@@ -133,6 +135,7 @@ namespace DBDProceduralPlanner
                 string name = GetString(root, "name");
                 TileMap map = TileMap.FromLayers(name.Length > 0 ? name : Path.GetFileNameWithoutExtension(path), width, height, layers);
                 map.TemplatePath = GetString(root, "template");
+                map.TemplateSource = GetString(root, "templateSource");
 
                 JsonElement draft;
                 map.IsDraft = root.TryGetProperty("draft", out draft) && draft.ValueKind == JsonValueKind.True;

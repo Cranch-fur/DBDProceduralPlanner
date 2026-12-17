@@ -61,6 +61,7 @@ namespace DBDProceduralPlanner
             this.matchesList = new LightListBox();
             this.spawnLegend = new SpawnLegend();
             this.realTilesBox = new LightCheckBox();
+            this.legacyTilesBox = new LightCheckBox();
             this.rerollButton = new LightButton();
             this.detailsLabel = new LightLabel();
             this.detailsBox = new LightTextBox();
@@ -290,6 +291,7 @@ namespace DBDProceduralPlanner
             this.canvasCard.Controls.Add(this.detailsBox);
             this.canvasCard.Controls.Add(this.spawnLegend);
             this.canvasCard.Controls.Add(this.realTilesBox);
+            this.canvasCard.Controls.Add(this.legacyTilesBox);
             this.canvasCard.Controls.Add(this.rerollButton);
             this.canvasCard.Header = "No map";
             this.canvasCard.HeaderStyle = TextStyle.BodyStrong;
@@ -415,6 +417,13 @@ namespace DBDProceduralPlanner
             this.realTilesBox.Visible = false;
             this.realTilesBox.Name = "realTilesBox";
             this.realTilesBox.TabIndex = 39;
+            this.legacyTilesBox.AutoSize = true;
+            this.legacyTilesBox.Location = new Point(476, 630);
+            this.legacyTilesBox.Sizing = ControlSizing.Modern;
+            this.legacyTilesBox.Text = "Legacy tiles";
+            this.legacyTilesBox.Visible = false;
+            this.legacyTilesBox.Name = "legacyTilesBox";
+            this.legacyTilesBox.TabIndex = 40;
             this.rerollButton.Location = new Point(476, 637);
             this.rerollButton.Size = new Size(96, 32);
             this.rerollButton.Sizing = ControlSizing.Modern;
@@ -704,6 +713,7 @@ namespace DBDProceduralPlanner
         private LightListBox matchesList;
         private SpawnLegend spawnLegend;
         private LightCheckBox realTilesBox;
+        private LightCheckBox legacyTilesBox;
         private LightButton rerollButton;
         private LightInfoBar statusBar;
         private LightCard toolsCard;

@@ -7,6 +7,8 @@ using System.Threading;
 
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
+using CUE4Parse.FileProvider.Objects;
+using CUE4Parse.UE4.Assets;
 using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.Engine;
 using CUE4Parse.UE4.Assets.Objects;
@@ -39,6 +41,19 @@ namespace DBDProceduralPlanner
         /* The realm its folder number says, 0 when it has none. */
         public int Realm { get; private set; }
 
+        /*
+            * The archive it comes from (e.g. "pakchunk9500-WindowsNoEditor.pak") when more than one archive has a package at this path, as a mod
+            * that replaces a map does; empty otherwise.
+        */
+        public string Source { get; private set; } = "";
+
+        /* Another archive's package at the same path is the one the game loads: this one is only read when picked by hand. */
+        public bool IsOverridden { get; private set; }
+
+        /* This copy's own files: the .uasset and the .uexp from the same archive (null when it has none). */
+        internal GameFile File { get; private set; }
+        internal GameFile Companion { get; private set; }
+
 
         public TemplateInfo(string path, string folder, string name)
         {
@@ -46,6 +61,22 @@ namespace DBDProceduralPlanner
             this.Folder = folder;
             this.Name = name;
             this.Realm = folder.Length > 0 ? Realms.FindByFolder(folder) : 0;
+        }
+
+
+        internal TemplateInfo(string path, string folder, string name, GameFile file, GameFile companion, string source, bool isOverridden) : this(path, folder, name)
+        {
+            this.File = file;
+            this.Companion = companion;
+            this.Source = source;
+            this.IsOverridden = isOverridden;
+        }
+
+
+        /* The same copy: the path, and the archive when more than one has it. */
+        public bool IsSame(string path, string source)
+        {
+            return string.Equals(this.Path, path, StringComparison.OrdinalIgnoreCase) && string.Equals(this.Source, source ?? "", StringComparison.OrdinalIgnoreCase);
         }
 
 
@@ -112,6 +143,9 @@ namespace DBDProceduralPlanner
         public IReadOnlyList<TemplateInfo> Templates { get; private set; }
         public int FileCount { get; private set; }
 
+        /* The engine version the archives were opened as. */
+        public EGame Game { get; private set; }
+
 
         /* Tile blueprints found in numbered realm folders, read by ReadTiles. */
         public int TilePackageCount
@@ -131,9 +165,11 @@ namespace DBDProceduralPlanner
         {
             this.provider = provider;
 
-            List<string> paths = provider.Files.Values.Select(file => file.Path).ToList();
+            /* Packages a mod replaces are listed once per archive; everything but the templates is read by path, so once. */
+            List<GameFile> files = provider.Files.Values.ToList();
+            List<string> paths = files.Select(file => file.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             this.FileCount = paths.Count;
-            this.Templates = FindTemplates(paths);
+            this.Templates = FindTemplates(provider, files);
 
             string folder;
             int realm;
@@ -177,7 +213,10 @@ namespace DBDProceduralPlanner
             }
 
             provider.Mount();
-            return new GameArchive(provider);
+
+            GameArchive archive = new GameArchive(provider);
+            archive.Game = game;
+            return archive;
         }
 
 
@@ -192,12 +231,18 @@ namespace DBDProceduralPlanner
 
 
         /* Every package under a Completed/ folder, sorted by folder then name. */
-        private static List<TemplateInfo> FindTemplates(IEnumerable<string> paths)
+        /*
+            * One template per package, and one per archive when several archives have the same path (a mod replacing a map): each copy keeps its
+            * own files, the one the game loads (the archive reader's pick) unmarked, the others marked as overridden.
+        */
+        private static List<TemplateInfo> FindTemplates(DefaultFileProvider provider, List<GameFile> files)
         {
             List<TemplateInfo> templates = new List<TemplateInfo>();
+            ILookup<string, GameFile> filesByPath = files.ToLookup(file => file.Path, StringComparer.OrdinalIgnoreCase);
 
-            foreach (string path in paths)
+            foreach (IGrouping<string, GameFile> copies in filesByPath)
             {
+                string path = copies.Key;
                 if (path.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase) == false)
                     continue;
 
@@ -211,10 +256,46 @@ namespace DBDProceduralPlanner
                 string folder = slash > 0 ? rest.Substring(0, slash) : "";
                 string name = System.IO.Path.GetFileNameWithoutExtension(rest);
 
-                templates.Add(new TemplateInfo(path, folder, name));
+                List<GameFile> list = copies.ToList();
+                if (list.Count == 1)
+                {
+                    templates.Add(new TemplateInfo(path, folder, name, list[0], null, "", false));
+                    continue;
+                }
+
+                /* The game loads the archive reader's pick; when it can't be told apart, the archive mounted last. */
+                GameFile loaded;
+                if (provider.Files.TryGetValue(path, out loaded) == false || list.Any(copy => ReferenceEquals(copy, loaded)) == false)
+                    loaded = list[list.Count - 1];
+
+                string uexpPath = System.IO.Path.ChangeExtension(path, ".uexp");
+                foreach (GameFile copy in list)
+                {
+                    string source = GetSourceName(copy);
+                    GameFile companion = filesByPath[uexpPath].FirstOrDefault(candidate => string.Equals(GetSourceName(candidate), source, StringComparison.OrdinalIgnoreCase));
+                    templates.Add(new TemplateInfo(path, folder, name, copy, companion, source, ReferenceEquals(copy, loaded) == false));
+                }
             }
 
-            return templates.OrderBy(template => template.Folder, StringComparer.OrdinalIgnoreCase).ThenBy(template => template.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            return templates.OrderBy(template => template.Folder, StringComparer.OrdinalIgnoreCase).ThenBy(template => template.Name, StringComparer.OrdinalIgnoreCase).ThenBy(template => template.IsOverridden).ToList();
+        }
+
+
+        /* The archive file a package was found in, e.g. "pakchunk0-WindowsNoEditor.pak"; read by name, as archive entries keep it as Vfs.Name. */
+        private static string GetSourceName(GameFile file)
+        {
+            try
+            {
+                PropertyInfo vfsProperty = file.GetType().GetProperty("Vfs");
+                object vfs = vfsProperty == null ? null : vfsProperty.GetValue(file);
+                PropertyInfo nameProperty = vfs == null ? null : vfs.GetType().GetProperty("Name");
+                string name = nameProperty == null ? null : nameProperty.GetValue(vfs) as string;
+                return name == null ? "" : System.IO.Path.GetFileName(name);
+            }
+            catch (Exception)
+            {
+                return "";
+            }
         }
 
 
@@ -231,7 +312,7 @@ namespace DBDProceduralPlanner
             List<UObject> exports;
             try
             {
-                exports = LoadExports(this.provider, template.Path);
+                exports = template.IsOverridden ? this.LoadCopyExports(template) : LoadExports(this.provider, template.Path);
             }
             catch (Exception ex)
             {
@@ -266,8 +347,34 @@ namespace DBDProceduralPlanner
 
             TileMap map = TileMap.FromLayers(template.Name, width, height, layers);
             map.TemplatePath = template.Path;
+            map.TemplateSource = template.Source;
             map.IsDraft = mapObject.GetOrDefault<bool>("Draft", false);
             return map;
+        }
+
+
+        /*
+            * The package of a template as its own archive stores it: the .uasset and its .uexp, the .uexp null when there's none.
+            * A copy another archive overrides is read from its own files, as reading by path gives the one the game loads.
+        */
+        public bool TryGetPackageFiles(TemplateInfo template, out byte[] uasset, out byte[] uexp)
+        {
+            if (template.IsOverridden == false || template.File == null)
+                return this.TryGetPackageFiles(template.Path, out uasset, out uexp);
+
+            uasset = null;
+            uexp = null;
+            try
+            {
+                uasset = template.File.Read();
+                uexp = template.Companion == null ? null : template.Companion.Read();
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            return uasset != null;
         }
 
 
@@ -548,6 +655,8 @@ namespace DBDProceduralPlanner
             tile.MinimumSpacing = GetInheritedSource(chain, "MinimumSpacing").GetOrDefault<int>("MinimumSpacing", 0);
             tile.MaximumSpacing = GetInheritedSource(chain, "MaximumSpacing").GetOrDefault<int>("MaximumSpacing", 0);
             tile.TypeSpacing = GetInheritedSource(chain, "TypeSpacing").GetOrDefault<bool>("TypeSpacing", false);
+            tile.IsPlaceHolder = GetInheritedSource(chain, "PlaceHolder").GetOrDefault<bool>("PlaceHolder", false);
+            tile.IsBorderTile = chain.Any(defaults => defaults.Properties.Any(property => string.Equals(property.Name.Text, "Borders", StringComparison.OrdinalIgnoreCase)));
             return tile;
         }
 
@@ -580,8 +689,14 @@ namespace DBDProceduralPlanner
         */
         internal static List<UObject> LoadExports(DefaultFileProvider provider, string path)
         {
+            return LoadExports(provider.LoadPackage(path));
+        }
+
+
+        private static List<UObject> LoadExports(IPackage package)
+        {
             List<UObject> exports = new List<UObject>();
-            foreach (Lazy<UObject> export in provider.LoadPackage(path).ExportsLazy)
+            foreach (Lazy<UObject> export in package.ExportsLazy)
             {
                 try
                 {
@@ -596,6 +711,66 @@ namespace DBDProceduralPlanner
             }
 
             return exports;
+        }
+
+
+        /*
+            * The exports of a template copy another archive overrides, read from that copy's own .uasset and .uexp: the archive reader would pair
+            * the files by path, which gives the copy the game loads. CUE4Parse's Package is built from the two readers the way its constructor
+            * takes them (found by their types, as its other arguments vary between versions); when that fails, the archive reader loads the file.
+        */
+        private List<UObject> LoadCopyExports(TemplateInfo template)
+        {
+            Type packageType = typeof(IPackage).Assembly.GetType("CUE4Parse.UE4.Assets.Package");
+            Type archiveType = typeof(IPackage).Assembly.GetType("CUE4Parse.UE4.Readers.FArchive");
+            if (packageType != null && archiveType != null)
+            {
+                foreach (ConstructorInfo constructor in packageType.GetConstructors().OrderBy(candidate => candidate.GetParameters().Length))
+                {
+                    ParameterInfo[] parameters = constructor.GetParameters();
+                    if (parameters.Length < 2 || parameters[0].ParameterType.IsAssignableFrom(archiveType) == false || parameters[1].ParameterType.IsAssignableFrom(archiveType) == false)
+                        continue;
+
+                    try
+                    {
+                        object[] arguments = new object[parameters.Length];
+                        arguments[0] = template.File.CreateReader();
+                        arguments[1] = template.Companion == null ? null : template.Companion.CreateReader();
+                        for (int i = 2; i < parameters.Length; i++)
+                            arguments[i] = this.GetPackageArgument(parameters[i]);
+
+                        return LoadExports((IPackage)constructor.Invoke(arguments));
+                    }
+                    catch (Exception)
+                    {
+                        /* The next constructor, then the archive reader. */
+                    }
+                }
+            }
+
+            MethodInfo loadPackage = this.provider.GetType().GetMethods().FirstOrDefault(method => method.Name == "LoadPackage" && method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType.IsAssignableFrom(template.File.GetType()));
+            if (loadPackage == null)
+                throw new TemplateException(T("ErrorPackage", template.Path));
+
+            return LoadExports((IPackage)loadPackage.Invoke(this.provider, new object[] { template.File }));
+        }
+
+
+        /* A Package constructor argument besides the two readers: the provider, its mappings, or the argument's default. */
+        private object GetPackageArgument(ParameterInfo parameter)
+        {
+            Type type = parameter.ParameterType;
+            if (type.IsAssignableFrom(this.provider.GetType()))
+                return this.provider;
+
+            PropertyInfo mappings = this.provider.GetType().GetProperty("MappingsForGame");
+            if (mappings != null && type.IsAssignableFrom(mappings.PropertyType))
+                return mappings.GetValue(this.provider);
+
+            if (parameter.HasDefaultValue)
+                return parameter.DefaultValue;
+
+            return type.IsValueType ? Activator.CreateInstance(type) : null;
         }
 
 

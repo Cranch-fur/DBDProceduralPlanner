@@ -63,6 +63,9 @@ namespace DBDProceduralPlanner
         private TileMap map = null;
         private string projectPath = "";
         private bool isModified = false;
+
+        /* The map as it was opened or last exported: back to it by undo, editing or renaming, it no longer counts as changed. */
+        private TileMap savedMap = null;
         private readonly List<TileMap> undoStack = new List<TileMap>();
         private readonly List<TileMap> redoStack = new List<TileMap>();
         private TileMap strokeStart = null;
@@ -129,6 +132,7 @@ namespace DBDProceduralPlanner
             this.FillLists();
             this.HookEvents();
             this.compassBox.Checked = Settings.IsCompassShown;
+            this.legacyTilesBox.Checked = Settings.IsLegacyTiles;
             this.modifierWatcher = new ModifierWatcher(this.RefreshModifierKeys);
             Application.AddMessageFilter(this.modifierWatcher);
             this.FormClosed += (sender, e) => Application.RemoveMessageFilter(this.modifierWatcher);
@@ -226,6 +230,7 @@ namespace DBDProceduralPlanner
             this.mapView.HoverChanged += MapView_HoverChanged;
             this.sceneView.HoverChanged += SceneView_HoverChanged;
             this.realTilesBox.CheckedChanged += RealTilesBox_CheckedChanged;
+            this.legacyTilesBox.CheckedChanged += LegacyTilesBox_CheckedChanged;
             this.freeCameraBox.CheckedChanged += FreeCameraBox_CheckedChanged;
             this.spawnLegend.VisibleKindsChanged += SpawnLegend_VisibleKindsChanged;
             this.sceneView.CellClicked += SceneView_CellClicked;
@@ -505,7 +510,7 @@ namespace DBDProceduralPlanner
                 * When they don't fit before the history buttons in this language, they get a row of their own under the views.
             */
             List<LightCheckBox> switches = new List<LightCheckBox>();
-            foreach (LightCheckBox box in new LightCheckBox[] { this.realTilesBox, this.freeCameraBox, this.compassBox })
+            foreach (LightCheckBox box in new LightCheckBox[] { this.realTilesBox, this.legacyTilesBox, this.freeCameraBox, this.compassBox })
             {
                 if (box.Visible)
                     switches.Add(box);
@@ -623,6 +628,7 @@ namespace DBDProceduralPlanner
             this.draftToolTip.SetToolTip(this.draftBar, T("DraftMessage"));
             this.undraftButton.Text = T("Undraft");
             this.draftToolTip.SetToolTip(this.undraftButton, T("UndraftTip"));
+            this.draftToolTip.SetToolTip(this.legacyTilesBox, T("LegacyTilesTip"));
             this.themeBox.Items.Clear();
             this.themeBox.Items.Add(T("ThemeLight"));
             this.themeBox.Items.Add(T("ThemeDark"));
@@ -655,6 +661,7 @@ namespace DBDProceduralPlanner
             this.revertButton.Text = T("Revert");
             this.matchesLabel.Text = T("GameTiles");
             this.realTilesBox.Text = T("RealTiles");
+            this.legacyTilesBox.Text = T("LegacyTiles");
             this.freeCameraBox.Text = T("FreeCamera");
             this.compassBox.Text = T("Compass");
             List<CompassMark> marks = Compass.GetMarks(T("CompassNorth"), T("CompassEast"), T("CompassSouth"), T("CompassWest"));
@@ -710,6 +717,7 @@ namespace DBDProceduralPlanner
                 FitWidth(button, this.Dip(88));
 
             FitWidth(this.realTilesBox, 0);
+            FitWidth(this.legacyTilesBox, 0);
             FitWidth(this.freeCameraBox, 0);
             FitWidth(this.compassBox, 0);
 
@@ -957,11 +965,11 @@ namespace DBDProceduralPlanner
                     TreeNode folderNode = this.templateTree.Nodes.Add(folderText);
                     foreach (TemplateInfo template in templates)
                     {
-                        TreeNode templateNode = folderNode.Nodes.Add(template.Name);
+                        TreeNode templateNode = folderNode.Nodes.Add(GetTemplateText(template));
                         templateNode.Tag = template;
-                        templateNode.ToolTipText = template.Path;
+                        templateNode.ToolTipText = template.Source.Length > 0 ? template.Path + Environment.NewLine + template.Source : template.Path;
 
-                        if (this.map != null && template.Path == this.map.TemplatePath)
+                        if (this.map != null && template.IsSame(this.map.TemplatePath, this.map.TemplateSource))
                             this.templateTree.SelectedNode = templateNode;
                     }
 
@@ -972,6 +980,17 @@ namespace DBDProceduralPlanner
 
             this.templateTree.EndUpdate();
             this.isFillingTree = false;
+        }
+
+
+        /* A map several archives have (one a mod) shows each archive; the copies the game doesn't load are marked. */
+        private static string GetTemplateText(TemplateInfo template)
+        {
+            if (template.Source.Length == 0)
+                return template.Name;
+
+            string text = template.Name + " · " + template.Source;
+            return template.IsOverridden ? text + " · " + T("TemplateOverridden") : text;
         }
 
 
@@ -997,7 +1016,7 @@ namespace DBDProceduralPlanner
             if (this.isFillingTree || template == null || this.archive == null)
                 return;
 
-            if (this.map != null && this.map.TemplatePath == template.Path && this.isModified == false)
+            if (this.map != null && template.IsSame(this.map.TemplatePath, this.map.TemplateSource) && this.isModified == false)
                 return;
 
             await this.OpenTemplateAsync(template);
@@ -1078,7 +1097,9 @@ namespace DBDProceduralPlanner
             if (this.archive == null || this.map == null || this.map.TemplatePath.Length == 0)
                 return null;
 
-            return this.archive.Templates.FirstOrDefault(template => string.Equals(template.Path, this.map.TemplatePath, StringComparison.OrdinalIgnoreCase));
+            /* The copy the map was read from; a project from before copies were told apart (or whose archive is gone) takes the one the game loads. */
+            return this.archive.Templates.FirstOrDefault(template => template.IsSame(this.map.TemplatePath, this.map.TemplateSource))
+                ?? this.archive.Templates.FirstOrDefault(template => template.IsOverridden == false && string.Equals(template.Path, this.map.TemplatePath, StringComparison.OrdinalIgnoreCase));
         }
 
 
@@ -1150,7 +1171,7 @@ namespace DBDProceduralPlanner
         /*
             * Asks where to save, the last project file is offered. False when cancelled or the file couldn't be written.
             * The second file type writes the game's own package of the map instead (.uasset and .uexp), for a mod. It isn't offered when saving
-            * before the map is closed: a package can't be opened in the planner again, so it wouldn't keep the changes.
+            * before the map is closed: a package can't be opened in the planner again, so it wouldn't keep the changes for later.
         */
         private bool ExportProject(bool allowPackage)
         {
@@ -1190,7 +1211,7 @@ namespace DBDProceduralPlanner
                 }
 
                 this.projectPath = dialog.FileName;
-                this.isModified = false;
+                this.MarkSaved();
                 this.UpdateMapInterface();
                 this.SetStatus(InfoBarSeverity.Success, T("ProjectExported", Path.GetFileName(dialog.FileName)));
                 return true;
@@ -1201,10 +1222,25 @@ namespace DBDProceduralPlanner
         /*
             * The map into the game's package of it: the one in the archives when they keep it as a .uasset and .uexp,
             * otherwise one picked on disk (an IoStore game's package converted to .uasset / .uexp, for one).
-            * The project stays marked as changed: a .uasset can't be opened in the planner again.
+            * Like a project, it counts as saving the changes: closing the map afterwards doesn't ask again.
+            * The game picks maps only from its asset registry, which lists each under its original name: saved under another name the map is a
+            * new asset the game never finds, so that name is offered instead.
         */
         private bool ExportPackage(string path)
         {
+            string gameName = this.map.TemplatePath.Length > 0 ? Path.GetFileNameWithoutExtension(this.map.TemplatePath) : "";
+            if (gameName.Length > 0 && string.Equals(Path.GetFileNameWithoutExtension(path), gameName, StringComparison.OrdinalIgnoreCase) == false)
+            {
+                string gameFile = gameName + ".uasset";
+                DialogResult answer = LightMessageBox.Show(this, T("PackageRenamedMessage", Path.GetFileName(path), gameFile), T("PackageRenamedTitle"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+                if (answer == DialogResult.Cancel)
+                    return false;
+
+                if (answer == DialogResult.Yes)
+                    path = Path.Combine(Path.GetDirectoryName(path), gameFile);
+            }
+
+
             EGame game;
             if (this.TryGetEngine(out game) == false)
             {
@@ -1215,7 +1251,8 @@ namespace DBDProceduralPlanner
 
             byte[] uasset = null;
             byte[] uexp = null;
-            bool hasGamePackage = this.archive != null && this.map.TemplatePath.Length > 0 && this.archive.TryGetPackageFiles(this.map.TemplatePath, out uasset, out uexp) && PackageExport.IsClassicPackage(uasset);
+            TemplateInfo template = this.FindTemplate();
+            bool hasGamePackage = template != null && this.archive.TryGetPackageFiles(template, out uasset, out uexp) && PackageExport.IsClassicPackage(uasset);
             if (hasGamePackage == false)
             {
                 using (OpenFileDialog baseDialog = new OpenFileDialog())
@@ -1257,6 +1294,8 @@ namespace DBDProceduralPlanner
                 this.Cursor = previousCursor;
             }
 
+            this.MarkSaved();
+            this.UpdateMapInterface();
             this.SetStatus(InfoBarSeverity.Success, T("PackageExported", Path.GetFileName(path), Path.GetFileName(Path.ChangeExtension(path, ".uexp"))));
             return true;
         }
@@ -1266,7 +1305,7 @@ namespace DBDProceduralPlanner
 
 
 
-        /* Anything that replaces the map asks first while it has changes that weren't exported. */
+        /* Anything that replaces the map asks first while it has changes that weren't exported, as a project or a package. */
         private bool ConfirmDiscard()
         {
             if (this.map == null || this.isModified == false)
@@ -1305,7 +1344,7 @@ namespace DBDProceduralPlanner
         {
             this.map = newMap;
             this.projectPath = path;
-            this.isModified = false;
+            this.MarkSaved();
             this.undoStack.Clear();
             this.redoStack.Clear();
             this.strokeStart = null;
@@ -1324,10 +1363,31 @@ namespace DBDProceduralPlanner
         }
 
 
+        /* The map as it is now becomes the one to compare with: nothing to export until it differs again. */
+        private void MarkSaved()
+        {
+            this.savedMap = this.map == null ? null : this.map.Clone();
+            this.isModified = false;
+        }
+
+
+        /* Cells, size, name and Draft switch against the map as it was opened or last exported. */
+        private bool IsChangedSinceSave()
+        {
+            if (this.map == null)
+                return false;
+
+            if (this.savedMap == null)
+                return true;
+
+            return this.map.HasSameCells(this.savedMap) == false || this.map.IsDraft != this.savedMap.IsDraft || string.Equals(this.map.Name, this.savedMap.Name, StringComparison.Ordinal) == false;
+        }
+
+
         /* After any change to the cells or the size: both views and everything showing the map. */
         private void OnMapEdited(bool isReplaced)
         {
-            this.isModified = true;
+            this.isModified = this.IsChangedSinceSave();
             this.mapEditVersion++;
 
             if (isReplaced)
@@ -1409,11 +1469,11 @@ namespace DBDProceduralPlanner
                 return;
 
             this.map.Name = name;
-            this.isModified = true;
+            this.isModified = this.IsChangedSinceSave();
 
             /* The caret stays where it is: only the header and title follow the name. */
-            this.canvasCard.Header = this.map.Name + "  •";
-            this.Text = "• " + this.map.Name + " — " + productName;
+            this.canvasCard.Header = this.map.Name + (this.map.IsDraft ? "  ·  " + T("DraftTag") : "") + (this.isModified ? "  •" : "");
+            this.Text = (this.isModified ? "• " : "") + this.map.Name + " — " + productName;
         }
 
 
@@ -1727,6 +1787,7 @@ namespace DBDProceduralPlanner
                 if (cancellation.IsCancellationRequested || source != this.archive)
                     return;
 
+                newCatalog.IsLegacy = this.legacyTilesBox.Checked;
                 this.catalog = newCatalog;
                 this.modelReader = new TileModelReader(source);
                 this.UpdateToolPanel();
@@ -1805,6 +1866,13 @@ namespace DBDProceduralPlanner
 
             this.rerollButton.Enabled = this.catalog != null && this.realTilesBox.Checked;
             this.realTilesBox.Enabled = this.catalog != null;
+
+            /* The rules tiles are matched by concern every view, so the switch shows whenever there are tiles. */
+            if (this.legacyTilesBox.Visible != hasTiles)
+            {
+                this.legacyTilesBox.Visible = hasTiles;
+                this.PerformLayout();
+            }
 
             if (this.isTileStripShown != (hasTiles || hasDetails))
             {
@@ -2284,6 +2352,18 @@ namespace DBDProceduralPlanner
         {
             this.UpdateTilePanel();
             this.ScheduleTileScene(0);
+        }
+
+
+        /* Old game versions' matching rules (TileCatalog.IsLegacy): the tiles are matched again at once. */
+        private void LegacyTilesBox_CheckedChanged(object sender, EventArgs e)
+        {
+            Settings.SetLegacyTiles(this.legacyTilesBox.Checked);
+            if (this.catalog == null)
+                return;
+
+            this.catalog.IsLegacy = this.legacyTilesBox.Checked;
+            this.UpdateMatches();
         }
 
 

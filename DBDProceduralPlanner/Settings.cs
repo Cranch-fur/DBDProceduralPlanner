@@ -37,6 +37,9 @@ namespace DBDProceduralPlanner
         /* The clock and the cardinal directions around the map, off until turned on. */
         public static bool IsCompassShown { get; private set; } = false;
 
+        /* Tiles matched by the rules of old game versions (see TileCatalog.IsLegacy), off until turned on. */
+        public static bool IsLegacyTiles { get; private set; } = false;
+
 
         public static void Load()
         {
@@ -53,6 +56,7 @@ namespace DBDProceduralPlanner
                     AesKey = Convert.ToString(key.GetValue("AesKey", ""));
                     MappingsPath = Convert.ToString(key.GetValue("MappingsPath", ""));
                     IsCompassShown = Convert.ToString(key.GetValue("Compass", "")) == "1";
+                    IsLegacyTiles = Convert.ToString(key.GetValue("LegacyTiles", "")) == "1";
 
                     ThemeMode theme;
                     string themeName = Convert.ToString(key.GetValue("Theme", ""));
@@ -94,6 +98,16 @@ namespace DBDProceduralPlanner
 
             IsCompassShown = isShown;
             Save("Compass", isShown ? "1" : "0");
+        }
+
+
+        public static void SetLegacyTiles(bool isLegacy)
+        {
+            if (isLegacy == IsLegacyTiles)
+                return;
+
+            IsLegacyTiles = isLegacy;
+            Save("LegacyTiles", isLegacy ? "1" : "0");
         }
 
 
