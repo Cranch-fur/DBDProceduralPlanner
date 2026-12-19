@@ -2,7 +2,7 @@
 
 Every procedural map in Dead by Daylight is built at the start of a match from two things: a **template**, a small grid that says what each part of the map should be, and a library of **tiles**, ready-made 16 × 16 m pieces of level (a patch of forest, a house, a piece of fence). The game walks over the template and puts a fitting tile on every cell.
 
-This page explains how that works, as far as it is known. The data was gathered from a decompilation of Dead by Daylight 1.6.2, and checked against the code, files and logs of Dead by Daylight 10.0.0. Where something is a guess, it says so.
+This page explains how that works, as far as it is known. The data was gathered from a decompilation of Dead by Daylight 1.6.2, and checked against the code, files and logs of Dead by Daylight 5.7.2, 6.7.2 and 10.0.0. Where something is a guess, it says so.
 
 If you only want to use the planner, the main [README](README.md) is enough.
 
@@ -36,6 +36,14 @@ A cell's Number also names the realm (the game calls it a *theme*): realm = Numb
 
 The realms themselves are listed in a data table, `LevelGen_ThemePropertiesDB`: each row has a name, a tile folder (`TilePath`, such as `01-Industrial`) and a number. **Common** is realm 0, with the folder `00-Common`.
 
+## How the game finds a map
+
+A template sitting in `TiledMaps/Completed/` isn't enough by itself: the game only knows maps listed in its **Asset Registry** (`AssetRegistry.bin`). A new or renamed template therefore also has to be added to the Asset Registry, or the game won't see it.
+
+In **5.7.2 and 6.7.2**, `UContentScheduleManager` caches the available map list in `_availableMapLibrary` (`+0x138`). `GetAvailableMaps()` calls `LoadMapLibrary()` when `_availableMapLibrary` is null or the cached map dictionary (`+0x48`) is empty; `LoadMapLibrary()` clears that dictionary and reads the Asset Registry again. If the manager hasn't been created yet or `_availableMapLibrary` is still null, there is no cache to reset — the first load reads the current Asset Registry. In **1.6.2**, `GetAvailableLevels()` reads the Asset Registry on every call and has no such cache.
+
+A specific template can also be forced with `DBD_BuildFromMap`. In 6.7.2 it writes `UDBDGameInstance::PaperTileAssetName` (`+0x2A8`); `AProceduralLevelBuilder::PostInitializeComponents` copies the name into the builder (`+0x5E0`), sets `UseForcedMap` (`+0x8A4`) and clears the GameInstance field. It must be called before the level builder is initialized — before match/`ProceduralLevel` loading. In 1.6.2 the name is written to `GameInstance + 0x188`.
+
 ## The tiles
 
 A tile is a blueprint in `Blueprints/Tiles/<realm folder>/`. Besides its meshes, it describes itself with a few settings:
@@ -48,6 +56,10 @@ A tile is a blueprint in `Blueprints/Tiles/<realm folder>/`. Besides its meshes,
 - **Type spacing**: whether spacing counts tiles of the same blueprint (off) or of the same Type (on).
 
 For a map, the game loads the tiles of the map's realm **plus the Common tiles**, and nothing else.
+
+The template doesn't reference a specific tile blueprint: its cells only store `Type`, `Path`, `Density` and `Number`, and the game picks whichever loaded tiles fit. Structures that differ from map to map within one realm (main buildings, shacks, landmarks and so on) are therefore told apart by those cell values, their size and the tile's own settings. Asking for another map's main building in the same realm works only by giving the cells values that match that tile, provided it is in the loaded realm tiles.
+
+Main-building tiles are marked with `BasementType = MainBuilding` and are treated as one-per-map (the planner caps each such tile at one); shack tiles have `MaximumCount = 1` and `MinimumSpacing = 1`. Repeating the same main-building or shack blueprint therefore won't place several copies.
 
 ### When a tile fits a cell
 
@@ -161,6 +173,13 @@ CheckPathTileRotation:
   Straight && Type != Blocker:   Rotation = max(Rotation,0) + rand{0,180}
   Rotation %= 360
 ```
+
+### Map discovery & loading
+- Templates are assets in `ProceduralLevelGeneration/TiledMaps/Completed/`; the game only sees maps listed in `AssetRegistry.bin` (`AssetRegistry`), so a new/renamed template needs an Asset Registry entry.
+- [5.7.2 / 6.7.2] `UDBDGameInstance::ContentScheduleManager` is at `+0x320` (5.7.2) / `+0x328` (6.7.2); `UContentScheduleManager::_availableMapLibrary` is at `+0x138`; the cached map dictionary is at `+0x48`. `GetAvailableMaps()` reloads when `_availableMapLibrary == null` or the dictionary count is 0; `LoadMapLibrary()` clears the dictionary and rereads `AssetRegistry`. If the manager or `_availableMapLibrary` isn't created yet, the first load reads the current `AssetRegistry`.
+- [1.6.2] `GetAvailableLevels()` (`0x1403af5c0`) reads `AssetRegistry` on each call; there is no cache to reset.
+- `DBD_BuildFromMap`: [6.7.2] writes `UDBDGameInstance::PaperTileAssetName` (`+0x2A8`, write at `0x1447534ff`); `AProceduralLevelBuilder::PostInitializeComponents` (`0x144ad6d50`) copies it to builder `+0x5E0`, sets `UseForcedMap` (`+0x8A4`) and clears the GameInstance field; call before builder initialization/match load. [1.6.2] writes `GameInstance + 0x188`; `SelectLevel` is `0x1403c8690`.
+- Template cells store no tile blueprint reference; matching uses `Type`/`Path`/`Density`/`Number` + size. Same-realm structures can differ by those values; main-building tiles use `BasementType = MainBuilding` (planner limit: one per tile), shack tiles have `MaximumCount = 1`, `MinimumSpacing = 1`.
 
 ### Theme selection
 - `theme(cell) = ceil(Number / 10)`; map theme = max over cells, excluding the common theme number and values > max theme.
