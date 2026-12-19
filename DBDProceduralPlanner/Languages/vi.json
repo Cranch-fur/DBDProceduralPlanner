@@ -49,7 +49,15 @@
   "ToolDensity": "Mật độ",
   "ToolNumber": "Số",
   "ToolSelect": "Chọn",
-  "SelectHint": "Nhấp vào một ô để chọn và xem chi tiết; nhấp lại hoặc nhấp chuột phải để bỏ chọn. Ctrl+nhấp chọn được với mọi công cụ, Esc để bỏ chọn.",
+  "ToolCell": "Ô",
+  "ToolEyedropper": "Ống hút",
+  "SelectHint": "Nhấp vào ô để chọn; Shift+nhấp thêm hoặc bỏ ô; kéo vùng chọn để di chuyển (các ô cũ trở thành ô trống); kéo ở nơi khác để chọn hình chữ nhật. Nhấp chuột phải hoặc Esc để bỏ chọn.",
+  "EyedropperHint": "Nhấp vào ô để sao chép mọi thuộc tính, sau đó vẽ bằng công cụ Ô.",
+  "CellBrushEmptyHint": "Chưa sao chép ô nào. Hãy dùng Ống hút trên một ô trước.",
+  "CellBrushHint": "Ô đã sao chép: {0}",
+  "CellCopied": "Đã sao chép ô.",
+  "MovedCells": "Đã di chuyển ô: {0}.",
+  "SelectedCellsCount": "Ô đã chọn: {0}",
   "Brush": "Cọ",
   "Rotation": "Xoay",
   "Realm": "Vùng đất",
@@ -100,8 +108,15 @@
   "Width": "Chiều rộng",
   "Height": "Chiều cao",
   "Resize": "Đổi kích thước",
+  "Rename": "Đổi tên",
   "MapRealm": "Vùng đất của bản đồ: {0}",
   "MapNoRealm": "Chưa có vùng đất: bản đồ chưa có Số nào.",
+  "MapDimensions": "Kích thước bản đồ: {0} × {1} m",
+  "MapFileSize": "Dung lượng tệp: {0}",
+  "MapSizeWarningLarge": "Bản đồ này lớn hơn bình thường.",
+  "MapSizeWarningGiant": "Bản đồ này khổng lồ và có thể gây ra sự cố.",
+  "MapSizeWarningUnreasonable": "Bản đồ này vượt quá mức hợp lý: hiệu năng đáng ngờ.",
+  "MapSizeWarningExtreme": "Kích thước cực đoan: lượng bộ nhớ sử dụng rất lớn và trò chơi hoặc trình lập kế hoạch có thể gặp lỗi.",
   "Ready": "Sẵn sàng.",
   "Loading": "Đang tải tệp lưu trữ…",
   "Loaded": "Đã tải {0} tệp, tìm thấy {1} mẫu.",
@@ -117,6 +132,9 @@
   "Reverted": "Đã đưa {0} về như trong trò chơi.",
   "MapCreated": "Đã tạo bản đồ mới 8 × 8.",
   "Resized": "Đã đổi kích thước thành {0} × {1}.",
+  "Renamed": "Đã đổi tên bản đồ thành {0}.",
+  "RenameWarningTitle": "Đổi tên bản đồ",
+  "RenameWarningMessage": "Nếu bạn đặt cho màn chơi một tên duy nhất, nó phải có trong Asset Registry của trò chơi để trò chơi có thể tải và tính đến nó.\n\nĐổi tên “{0}” thành “{1}”?",
   "ProjectImported": "Đã nhập {0}.",
   "ProjectExported": "Đã xuất {0}.",
   "DiscardTitle": "Xuất thay đổi?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Không có mảnh nào khớp: {0}.",
   "TilesFit": "{0} mảnh khớp: {1}. ● là mảnh được vẽ trong chế độ xem 3D.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "bản đồ khác",
+  "TileFromThisMap": "bản đồ này",
+  "TileVariant": "Biến thể",
+  "StampAutoVariant": "Tự động",
   "TileSlot": "vị trí {0} / {1}",
   "TilesPlacing": "Đang đặt mảnh… {0} / {1}",
   "TilesPlaced": "Đã vẽ {0} mảnh. {1} ô không có mảnh khớp, {2} mảnh không vẽ gì; ở đó hiển thị khối thô.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Vùng đất có mảnh: {0}.",
   "FreeCamera": "Camera tự do",
   "Compass": "Đồng hồ",
+  "AutoScale": "Tự động thu phóng",
   "CompassNorth": "B",
   "CompassEast": "Đ",
   "CompassSouth": "N",
@@ -246,3 +269,9 @@
   "UndraftTip": "Cho phép việc chọn bản đồ ngẫu nhiên chọn lại mẫu này. Xuất thành gói trò chơi (.uasset) để đưa thay đổi vào trò chơi.",
   "Undrafted": "{0} không còn là bản nháp. Xuất thành gói trò chơi (.uasset) để đưa thay đổi vào trò chơi."
 }
+
+
+
+
+
+

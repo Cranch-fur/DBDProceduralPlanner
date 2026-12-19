@@ -49,7 +49,15 @@
   "ToolDensity": "Densidad",
   "ToolNumber": "Número",
   "ToolSelect": "Seleccionar",
-  "SelectHint": "Haz clic en una celda para seleccionarla y ver sus detalles; vuelve a hacer clic o haz clic derecho para soltarla. Ctrl+clic selecciona con cualquier herramienta, Esc deselecciona.",
+  "ToolCell": "Celda",
+  "ToolEyedropper": "Cuentagotas",
+  "SelectHint": "Haz clic en una celda para seleccionarla; Shift+clic añade o quita celdas; arrastra una selección para moverla (las celdas originales quedan vacías); arrastra en otro lugar para seleccionar un rectángulo. Clic derecho o Esc deselecciona.",
+  "EyedropperHint": "Haz clic en una celda para copiar todas sus propiedades y luego pinta con la herramienta Celda.",
+  "CellBrushEmptyHint": "Aún no hay ninguna celda copiada. Usa primero el Cuentagotas en una celda.",
+  "CellBrushHint": "Celda copiada: {0}",
+  "CellCopied": "Celda copiada.",
+  "MovedCells": "Celdas movidas: {0}.",
+  "SelectedCellsCount": "Celdas seleccionadas: {0}",
   "Brush": "Pincel",
   "Rotation": "Rotación",
   "Realm": "Reino",
@@ -100,8 +108,15 @@
   "Width": "Ancho",
   "Height": "Alto",
   "Resize": "Redimensionar",
+  "Rename": "Renombrar",
   "MapRealm": "Reino del mapa: {0}",
   "MapNoRealm": "Aún sin reino: el mapa no tiene Números.",
+  "MapDimensions": "Tamaño del mapa: {0} × {1} m",
+  "MapFileSize": "Tamaño del archivo: {0}",
+  "MapSizeWarningLarge": "Este mapa es más grande de lo normal.",
+  "MapSizeWarningGiant": "Este mapa es gigantesco y puede causar problemas.",
+  "MapSizeWarningUnreasonable": "Este mapa supera lo razonable: el rendimiento es dudoso.",
+  "MapSizeWarningExtreme": "Tamaño extremo: el uso de memoria es enorme y el juego o el planificador pueden fallar.",
   "Ready": "Listo.",
   "Loading": "Cargando archivos…",
   "Loaded": "{0} archivos cargados, {1} plantillas encontradas.",
@@ -117,6 +132,9 @@
   "Reverted": "{0} restaurado tal como está en el juego.",
   "MapCreated": "Nuevo mapa de 8 × 8 creado.",
   "Resized": "Redimensionado a {0} × {1}.",
+  "Renamed": "Mapa renombrado a {0}.",
+  "RenameWarningTitle": "Renombrar mapa",
+  "RenameWarningMessage": "Si le das al nivel un nombre único, debe estar en el Asset Registry del juego para que el juego pueda cargarlo y tenerlo en cuenta.\n\n¿Renombrar “{0}” a “{1}”?",
   "ProjectImported": "{0} importado.",
   "ProjectExported": "{0} exportado.",
   "DiscardTitle": "¿Exportar los cambios?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Ninguna tesela encaja: {0}.",
   "TilesFit": "{0} teselas encajan: {1}. ● es la que dibujó la vista 3D.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "otro mapa",
+  "TileFromThisMap": "este mapa",
+  "TileVariant": "Variante",
+  "StampAutoVariant": "Automático",
   "TileSlot": "ranura {0} de {1}",
   "TilesPlacing": "Colocando teselas… {0} / {1}",
   "TilesPlaced": "{0} teselas dibujadas. {1} celdas no tienen tesela que encaje, {2} teselas no dibujaron nada; ahí se ve el block-out.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Reinos con teselas: {0}.",
   "FreeCamera": "Cámara libre",
   "Compass": "Reloj",
+  "AutoScale": "Escala automática",
   "CompassNorth": "N",
   "CompassEast": "E",
   "CompassSouth": "S",
@@ -246,3 +269,9 @@
   "UndraftTip": "Permite que la selección aleatoria de mapas vuelva a elegir esta plantilla. Expórtala como paquete del juego (.uasset) para llevar el cambio al juego.",
   "Undrafted": "{0} ya no es un borrador. Expórtalo como paquete del juego (.uasset) para llevar el cambio al juego."
 }
+
+
+
+
+
+

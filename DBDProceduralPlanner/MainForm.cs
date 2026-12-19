@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -31,7 +32,13 @@ namespace DBDProceduralPlanner
         Number,
 
         /* Clicks select a cell to see its details and choose its tile, nothing is painted. */
-        Select
+        Select,
+
+        /* Paints the whole cell copied with the eyedropper. */
+        Cell,
+
+        /* Copies every property of the clicked cell into the Cell tool. */
+        Eyedropper
     }
 
 
@@ -50,6 +57,15 @@ namespace DBDProceduralPlanner
         private static readonly PathType[] brushPaths = new PathType[] { PathType.None, PathType.Straight, PathType.DeadEnd, PathType.Corner, PathType.Crossroads, PathType.TJunction, PathType.OrientationOnly, PathType.Unspecified, PathType.OrientedCrossroads };
         private static readonly Density[] brushDensities = new Density[] { Density.Unspecified, Density.Light, Density.Moderate, Density.Heavy, Density.Empty };
 
+        /* The preset scales of the 2D view, in percent of the standard tile size; any other value between MapView's limits can be typed. */
+        private static readonly int[] scalePercents = new int[] { 100, 90, 80, 70, 60, 50, 40, 30, 20, 10 };
+
+        /* Map side lengths where the size warning starts: larger than usual, giant, beyond reasonable, extreme. */
+        private const int largeMapSide = 16;
+        private const int giantMapSide = 64;
+        private const int unreasonableMapSide = 256;
+        private const int extremeMapSide = 1024;
+
 
         private GameArchive archive = null;
         private bool isOodleReady = false;
@@ -61,7 +77,11 @@ namespace DBDProceduralPlanner
 
         /* The map being edited, its file and its history. */
         private TileMap map = null;
+        /* The map as it was opened, for telling its own tiles from tiles of other maps in the same realm. */
+        private TileMap nativeMap = null;
+        private readonly HashSet<string> nativeTiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private string projectPath = "";
+        private long mapFileSize = 0;
         private bool isModified = false;
 
         /* The map as it was opened or last exported: back to it by undo, editing or renaming, it no longer counts as changed. */
@@ -78,13 +98,43 @@ namespace DBDProceduralPlanner
         /* What a click on the map paints. */
         private Tool tool = Tool.Stamp;
         private ModifierWatcher modifierWatcher = null;
+        private int scalePercent = 100;
         private int stampIndex = 0;
+        private string chosenVariantPath = "";
         private TileType brushType = TileType.Forest;
         private PathType brushPath = PathType.Straight;
         private Density brushDensity = Density.Light;
         private int rotation = 0;
         private int realm = 1;
         private int slot = 5;
+
+        /* The whole cell copied by the eyedropper: raw layer values to paint back exactly, and readable values for its hint. */
+        private int[] copiedCellPacked = null;
+        private bool[] copiedCellPainted = null;
+        private TileType copiedCellType = TileType.None;
+        private PathType copiedCellPath = PathType.None;
+        private int copiedCellRotation = -1;
+        private Density copiedCellDensity = Density.Unspecified;
+        private int copiedCellNumber = 0;
+
+        private enum SelectionDragMode
+        {
+            None,
+            Rectangle,
+            Move
+        }
+
+        /* Multi-selection and drag state for the Select tool: rectangle selection or moving the selected cells. */
+        private readonly HashSet<int> selectedCells = new HashSet<int>();
+        private SelectionDragMode selectionDragMode = SelectionDragMode.None;
+        private Point selectionDragStart = Point.Empty;
+        private Rectangle selectionDragRectangle = Rectangle.Empty;
+        private bool selectionDragMoved = false;
+        private bool selectionDragAdditive = false;
+        private List<int> selectionMoveStartCells = null;
+        private TileMap selectionMoveStartMap = null;
+        private int selectionMoveOffsetX = 0;
+        private int selectionMoveOffsetY = 0;
 
 
         /* The game's tiles, which of them fit the map's cells, and the ones picked for the 3D view. */
@@ -189,6 +239,10 @@ namespace DBDProceduralPlanner
             foreach (string engineName in engineNames)
                 this.engineBox.Items.Add(engineName);
 
+            foreach (int percent in scalePercents)
+                this.scaleBox.Items.Add(percent + "%");
+            this.scaleBox.SelectedIndex = Array.IndexOf(scalePercents, this.scalePercent);
+
             /* No engine is picked for the user: the one remembered from the last load, or none until they choose. */
             this.engineBox.Text = Settings.EngineVersion;
             this.paksBox.Text = Settings.PaksFolder;
@@ -236,6 +290,10 @@ namespace DBDProceduralPlanner
             this.sceneView.CellClicked += SceneView_CellClicked;
             this.sceneView.CellPainted += SceneView_CellPainted;
             this.compassBox.CheckedChanged += CompassBox_CheckedChanged;
+            this.autoScaleBox.CheckedChanged += AutoScaleBox_CheckedChanged;
+            this.scaleBox.SelectedIndexChanged += ScaleBox_SelectedIndexChanged;
+            this.scaleBox.TextChanged += ScaleBox_TextChanged;
+            this.scaleBox.TextSubmitted += ScaleBox_TextSubmitted;
             this.matchesList.SelectedIndexChanged += MatchesList_SelectedIndexChanged;
             this.rerollButton.Click += RerollButton_Click;
             this.sceneTimer.Tick += SceneTimer_Tick;
@@ -246,14 +304,19 @@ namespace DBDProceduralPlanner
             this.toolDensityButton.CheckedChanged += ToolButton_CheckedChanged;
             this.toolNumberButton.CheckedChanged += ToolButton_CheckedChanged;
             this.toolSelectButton.CheckedChanged += ToolButton_CheckedChanged;
+            this.toolCellButton.CheckedChanged += ToolButton_CheckedChanged;
+            this.toolEyedropperButton.CheckedChanged += ToolButton_CheckedChanged;
             this.mapView.CellClicked += MapView_CellClicked;
             this.matchesHint.SizeChanged += MatchesHint_SizeChanged;
             this.brushBox.SelectedIndexChanged += BrushBox_SelectedIndexChanged;
+            this.variantBox.SelectedIndexChanged += VariantBox_SelectedIndexChanged;
             this.rotationBox.SelectedIndexChanged += RotationBox_SelectedIndexChanged;
             this.realmBox.SelectedIndexChanged += RealmBox_SelectedIndexChanged;
             this.slotBox.ValueChanged += SlotBox_ValueChanged;
 
             this.nameBox.TextChanged += NameBox_TextChanged;
+            this.nameBox.KeyDown += NameBox_KeyDown;
+            this.renameButton.Click += RenameButton_Click;
             this.widthBox.ValueChanged += SizeBox_ValueChanged;
             this.heightBox.ValueChanged += SizeBox_ValueChanged;
             this.resizeButton.Click += ResizeButton_Click;
@@ -275,11 +338,13 @@ namespace DBDProceduralPlanner
             foreach (Control field in new Control[] { this.paksBox, this.aesBox, this.mappingsBox, this.templateSearchBox, this.nameBox, this.widthBox, this.heightBox, this.slotBox })
                 field.Height = fieldHeight;
 
-            foreach (Control button in new Control[] { this.paksBrowseButton, this.mappingsBrowseButton, this.loadButton, this.newMapButton, this.importButton, this.exportButton, this.undoButton, this.redoButton, this.revertButton, this.resizeButton, this.rerollButton })
+            foreach (Control button in new Control[] { this.paksBrowseButton, this.mappingsBrowseButton, this.loadButton, this.newMapButton, this.importButton, this.exportButton, this.undoButton, this.redoButton, this.revertButton, this.resizeButton, this.renameButton, this.rerollButton })
                 button.Height = fieldHeight;
 
             this.themeBox.Width = this.Dip(140);
             this.languageBox.Width = this.Dip(200);
+            this.scaleBox.Width = this.Dip(96);
+            this.variantBox.DropDownWidth = this.Dip(360);
             this.statusBar.Height = this.Dip(48);
 
             foreach (LightCard card in new LightCard[] { this.gameCard, this.templatesCard, this.toolsCard, this.mapCard })
@@ -444,10 +509,18 @@ namespace DBDProceduralPlanner
             /* Only the rows of the current tool, the same ones UpdateToolPanel shows. */
             bool isStamp = this.tool == Tool.Stamp;
             bool isNumber = this.tool == Tool.Number;
-            bool hasBrush = isNumber == false && this.tool != Tool.Select;
+            bool isCell = this.tool == Tool.Cell || this.tool == Tool.Eyedropper;
+            bool hasBrush = isNumber == false && this.tool != Tool.Select && isCell == false;
 
             if (hasBrush)
                 y = this.PlaceField(content, y, this.brushLabel, this.brushBox, null, isStamp ? this.brushHint : null);
+            if (isCell)
+            {
+                this.brushHint.SetBounds(content.Left, y, content.Width, this.brushHint.Height);
+                y = this.brushHint.Bottom + this.Dip(12);
+            }
+            if (this.variantBox.Visible)
+                y = this.PlaceField(content, y, this.variantLabel, this.variantBox, null, null);
             if (this.tool == Tool.Select)
             {
                 this.selectHint.SetBounds(content.Left, y, content.Width, this.selectHint.Height);
@@ -467,7 +540,7 @@ namespace DBDProceduralPlanner
         private void LayOutMapCard()
         {
             Rectangle content = this.mapCard.DisplayRectangle;
-            int y = this.PlaceField(content, content.Top, this.nameLabel, this.nameBox, null, null);
+            int y = this.PlaceField(content, content.Top, this.nameLabel, this.nameBox, this.renameButton, null);
 
             int halfWidth = (content.Width - this.Dip(12)) / 2;
             this.widthLabel.Location = new Point(content.Left, y);
@@ -479,9 +552,25 @@ namespace DBDProceduralPlanner
 
             this.resizeButton.Location = new Point(content.Left, y);
             y = this.resizeButton.Bottom + this.Dip(8);
+            if (this.mapSizeHint.Visible)
+            {
+                this.mapSizeHint.SetBounds(content.Left, y, content.Width, this.mapSizeHint.Height);
+                y = this.mapSizeHint.Bottom + this.Dip(2);
+            }
+            if (this.mapFileSizeHint.Visible)
+            {
+                this.mapFileSizeHint.SetBounds(content.Left, y, content.Width, this.mapFileSizeHint.Height);
+                y = this.mapFileSizeHint.Bottom + this.Dip(2);
+            }
             this.mapRealmHint.SetBounds(content.Left, y, content.Width, this.mapRealmHint.Height);
+            y = this.mapRealmHint.Bottom;
+            if (this.mapSizeWarning.Visible)
+            {
+                this.mapSizeWarning.SetBounds(content.Left, y + this.Dip(4), content.Width, this.mapSizeWarning.Height);
+                y = this.mapSizeWarning.Bottom;
+            }
 
-            this.FitCardHeight(this.mapCard, this.mapRealmHint.Bottom + this.Dip(12));
+            this.FitCardHeight(this.mapCard, y + this.Dip(12));
         }
 
 
@@ -506,11 +595,11 @@ namespace DBDProceduralPlanner
             }
 
             /*
-                * The switches sit after the views, set apart from them a little: the game's tiles and the camera only belong to 3D, the clock to both.
-                * When they don't fit before the history buttons in this language, they get a row of their own under the views.
+                * The switches sit after the views, set apart from them a little: the game's tiles and the camera only belong to 3D, the clock to both,
+                * auto scale and its scale box to 2D. When they don't fit before the history buttons in this language, they get a row of their own under the views.
             */
-            List<LightCheckBox> switches = new List<LightCheckBox>();
-            foreach (LightCheckBox box in new LightCheckBox[] { this.realTilesBox, this.legacyTilesBox, this.freeCameraBox, this.compassBox })
+            List<Control> switches = new List<Control>();
+            foreach (Control box in new Control[] { this.realTilesBox, this.legacyTilesBox, this.freeCameraBox, this.compassBox, this.autoScaleBox, this.scaleBox })
             {
                 if (box.Visible)
                     switches.Add(box);
@@ -520,7 +609,7 @@ namespace DBDProceduralPlanner
             bool isSwitchRow = x + this.Dip(16) + switchesWidth > right;
             int switchX = isSwitchRow ? content.Left : x + this.Dip(16);
             int switchTop = isSwitchRow ? content.Top + rowHeight + this.Dip(8) : content.Top;
-            foreach (LightCheckBox box in switches)
+            foreach (Control box in switches)
             {
                 box.Location = new Point(switchX, switchTop + (rowHeight - box.Height) / 2);
                 switchX = box.Right + this.Dip(16);
@@ -664,6 +753,8 @@ namespace DBDProceduralPlanner
             this.legacyTilesBox.Text = T("LegacyTiles");
             this.freeCameraBox.Text = T("FreeCamera");
             this.compassBox.Text = T("Compass");
+            this.autoScaleBox.Text = T("AutoScale");
+            this.scaleBox.Text = this.scalePercent + "%";
             List<CompassMark> marks = Compass.GetMarks(T("CompassNorth"), T("CompassEast"), T("CompassSouth"), T("CompassWest"));
             this.mapView.CompassMarks = marks;
             this.sceneView.CompassMarks = marks;
@@ -682,10 +773,13 @@ namespace DBDProceduralPlanner
             this.toolDensityButton.Text = T("ToolDensity");
             this.toolNumberButton.Text = T("ToolNumber");
             this.toolSelectButton.Text = T("ToolSelect");
+            this.toolCellButton.Text = T("ToolCell");
+            this.toolEyedropperButton.Text = T("ToolEyedropper");
             this.selectHint.Text = T("SelectHint");
             this.detailsLabel.Text = T("Details");
             this.detailsKey = null;
             this.brushLabel.Text = T("Brush");
+            this.variantLabel.Text = T("TileVariant");
             this.rotationLabel.Text = T("Rotation");
             this.realmLabel.Text = T("Realm");
             this.slotLabel.Text = T("Slot");
@@ -705,6 +799,7 @@ namespace DBDProceduralPlanner
             this.widthLabel.Text = T("Width");
             this.heightLabel.Text = T("Height");
             this.resizeButton.Text = T("Resize");
+            this.renameButton.Text = T("Rename");
 
             this.isUpdatingInterface = false;
 
@@ -713,15 +808,16 @@ namespace DBDProceduralPlanner
             foreach (LightButton browseButton in new LightButton[] { this.paksBrowseButton, this.mappingsBrowseButton })
                 FitWidth(browseButton, this.Dip(96));
 
-            foreach (LightButton button in new LightButton[] { this.loadButton, this.resizeButton, this.undoButton, this.redoButton, this.revertButton, this.rerollButton, this.undraftButton })
+            foreach (LightButton button in new LightButton[] { this.loadButton, this.resizeButton, this.renameButton, this.undoButton, this.redoButton, this.revertButton, this.rerollButton, this.undraftButton })
                 FitWidth(button, this.Dip(88));
 
             FitWidth(this.realTilesBox, 0);
             FitWidth(this.legacyTilesBox, 0);
             FitWidth(this.freeCameraBox, 0);
             FitWidth(this.compassBox, 0);
+            FitWidth(this.autoScaleBox, 0);
 
-            foreach (LightRadioButton radioButton in new LightRadioButton[] { this.view2DButton, this.viewNumbersButton, this.view3DButton })
+            foreach (LightRadioButton radioButton in new LightRadioButton[] { this.view2DButton, this.viewNumbersButton, this.view3DButton, this.toolCellButton, this.toolEyedropperButton })
                 FitWidth(radioButton, 0);
 
 
@@ -731,6 +827,7 @@ namespace DBDProceduralPlanner
             this.UpdateHoverText();
             this.listedKey = "";
             this.UpdateTilePanel();
+            this.UpdateScaleControls();
             this.PerformLayout();
         }
 
@@ -1081,6 +1178,10 @@ namespace DBDProceduralPlanner
 
                 this.PushUndo(before);
                 this.map = original;
+                this.nativeMap = original.Clone();
+                this.nativeTiles.Clear();
+                this.UpdateNativeTiles();
+                this.mapFileSize = this.GetTemplateFileSize();
                 this.OnMapEdited(true);
                 this.SetStatus(InfoBarSeverity.Success, T("Reverted", template.Name));
             }
@@ -1178,6 +1279,8 @@ namespace DBDProceduralPlanner
             if (this.map == null)
                 return false;
 
+            this.CommitPendingRename();
+
             using (SaveFileDialog dialog = new SaveFileDialog())
             {
                 dialog.Filter = $"{T("ProjectFilter")} (*{ProjectFile.Extension})|*{ProjectFile.Extension}";
@@ -1223,24 +1326,10 @@ namespace DBDProceduralPlanner
             * The map into the game's package of it: the one in the archives when they keep it as a .uasset and .uexp,
             * otherwise one picked on disk (an IoStore game's package converted to .uasset / .uexp, for one).
             * Like a project, it counts as saving the changes: closing the map afterwards doesn't ask again.
-            * The game picks maps only from its asset registry, which lists each under its original name: saved under another name the map is a
-            * new asset the game never finds, so that name is offered instead.
+            * The package is written under the map's current name (the chosen file name); PackageExport renames the map object to match.
         */
         private bool ExportPackage(string path)
         {
-            string gameName = this.map.TemplatePath.Length > 0 ? Path.GetFileNameWithoutExtension(this.map.TemplatePath) : "";
-            if (gameName.Length > 0 && string.Equals(Path.GetFileNameWithoutExtension(path), gameName, StringComparison.OrdinalIgnoreCase) == false)
-            {
-                string gameFile = gameName + ".uasset";
-                DialogResult answer = LightMessageBox.Show(this, T("PackageRenamedMessage", Path.GetFileName(path), gameFile), T("PackageRenamedTitle"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
-                if (answer == DialogResult.Cancel)
-                    return false;
-
-                if (answer == DialogResult.Yes)
-                    path = Path.Combine(Path.GetDirectoryName(path), gameFile);
-            }
-
-
             EGame game;
             if (this.TryGetEngine(out game) == false)
             {
@@ -1294,6 +1383,14 @@ namespace DBDProceduralPlanner
                 this.Cursor = previousCursor;
             }
 
+            this.mapFileSize = new FileInfo(path).Length;
+            if (uexp != null && uexp.Length > 0)
+            {
+                string uexpPath = Path.ChangeExtension(path, ".uexp");
+                if (File.Exists(uexpPath))
+                    this.mapFileSize += new FileInfo(uexpPath).Length;
+            }
+
             this.MarkSaved();
             this.UpdateMapInterface();
             this.SetStatus(InfoBarSeverity.Success, T("PackageExported", Path.GetFileName(path), Path.GetFileName(Path.ChangeExtension(path, ".uexp"))));
@@ -1308,7 +1405,12 @@ namespace DBDProceduralPlanner
         /* Anything that replaces the map asks first while it has changes that weren't exported, as a project or a package. */
         private bool ConfirmDiscard()
         {
-            if (this.map == null || this.isModified == false)
+            if (this.map == null)
+                return true;
+
+            this.CommitPendingRename();
+
+            if (this.isModified == false)
                 return true;
 
             DialogResult answer = LightMessageBox.Show(this, T("DiscardMessage", this.map.Name), T("DiscardTitle"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
@@ -1343,7 +1445,10 @@ namespace DBDProceduralPlanner
         private void SetMap(TileMap newMap, string path)
         {
             this.map = newMap;
+            this.nativeMap = newMap == null ? null : newMap.Clone();
+            this.nativeTiles.Clear();
             this.projectPath = path;
+            this.mapFileSize = this.GetTemplateFileSize();
             this.MarkSaved();
             this.undoStack.Clear();
             this.redoStack.Clear();
@@ -1355,8 +1460,13 @@ namespace DBDProceduralPlanner
             this.sceneView.ResetCamera();
             this.chosenTiles.Clear();
             this.choiceVersion++;
+            this.selectedCells.Clear();
             this.selectedCell = new Point(-1, -1);
+            this.selectionDragMode = SelectionDragMode.None;
+            this.selectionMoveStartCells = null;
+            this.selectionMoveStartMap = null;
 
+            this.UpdateNativeTiles();
             this.UpdateMatches();
             this.UpdateMapInterface();
             this.UpdateHoverText();
@@ -1413,8 +1523,9 @@ namespace DBDProceduralPlanner
             this.heightBox.Value = hasMap ? this.map.Height : 8;
             this.isUpdatingInterface = false;
 
-            foreach (Control control in new Control[] { this.nameBox, this.widthBox, this.heightBox, this.exportButton })
+            foreach (Control control in new Control[] { this.nameBox, this.widthBox, this.heightBox, this.renameButton, this.exportButton })
                 control.Enabled = hasMap && this.isWorking == false;
+            this.UpdateRenameButton();
 
             this.resizeButton.Enabled = hasMap && this.isWorking == false && ((int)this.widthBox.Value != this.map.Width || (int)this.heightBox.Value != this.map.Height);
             this.undoButton.Enabled = this.undoStack.Count > 0;
@@ -1424,6 +1535,7 @@ namespace DBDProceduralPlanner
 
             int mapRealm = hasMap ? this.map.GetMapRealm() : 0;
             this.mapRealmHint.Text = hasMap ? (mapRealm > 0 ? T("MapRealm", mapRealm + " · " + GetRealmName(mapRealm)) : T("MapNoRealm")) : "";
+            this.UpdateMapSizeHints();
 
             /* Only for a draft map, and not after it was closed for this map. */
             this.draftBar.Visible = hasMap && this.map.IsDraft && this.map.TemplatePath != this.draftClosedPath;
@@ -1431,6 +1543,82 @@ namespace DBDProceduralPlanner
 
             string title = (hasMap ? this.map.Name : T("NoMap")) + " — " + productName;
             this.Text = this.isModified ? "• " + title : title;
+        }
+
+
+        /* The weight of the package the map was read from in the loaded archives, zero when it isn't there. */
+        private long GetTemplateFileSize()
+        {
+            if (this.archive == null)
+                return 0;
+
+            TemplateInfo template = this.FindTemplate();
+            return template == null ? 0 : this.archive.GetPackageSize(template);
+        }
+
+
+        /* The size the fields ask for, in metres, the package's file weight and a warning when that size is far past the maps the game ships. */
+        private void UpdateMapSizeHints()
+        {
+            bool hasMap = this.map != null;
+            int width = (int)this.widthBox.Value;
+            int height = (int)this.heightBox.Value;
+
+            if (hasMap && this.mapFileSize <= 0)
+                this.mapFileSize = this.GetTemplateFileSize();
+
+            this.mapSizeHint.Visible = hasMap;
+            this.mapSizeHint.Text = hasMap ? T("MapDimensions", width * TileMap.CellSizeMeters, height * TileMap.CellSizeMeters) : "";
+
+            this.mapFileSizeHint.Visible = hasMap && this.mapFileSize > 0;
+            this.mapFileSizeHint.Text = hasMap && this.mapFileSize > 0 ? T("MapFileSize", FormatFileSize(this.mapFileSize)) : "";
+
+            int largestSide = Math.Max(width, height);
+            string warningKey = "";
+            HintSeverity severity = HintSeverity.Normal;
+            if (largestSide >= extremeMapSide)
+            {
+                warningKey = "MapSizeWarningExtreme";
+                severity = HintSeverity.Critical;
+            }
+            else if (largestSide >= unreasonableMapSide)
+            {
+                warningKey = "MapSizeWarningUnreasonable";
+                severity = HintSeverity.Critical;
+            }
+            else if (largestSide >= giantMapSide)
+            {
+                warningKey = "MapSizeWarningGiant";
+                severity = HintSeverity.Caution;
+            }
+            else if (largestSide >= largeMapSide)
+            {
+                warningKey = "MapSizeWarningLarge";
+                severity = HintSeverity.Caution;
+            }
+
+            this.mapSizeWarning.Visible = hasMap && warningKey.Length > 0;
+            this.mapSizeWarning.Text = hasMap && warningKey.Length > 0 ? T(warningKey) : "";
+            this.mapSizeWarning.Severity = severity;
+
+            if (this.isBuilt)
+                this.LayOutMapCard();
+        }
+
+
+        /* Bytes as a short size: 512 B, 10.44 KB, 3.2 MB. */
+        private static string FormatFileSize(long bytes)
+        {
+            string[] units = new string[] { "B", "KB", "MB", "GB", "TB" };
+            double value = Math.Max(0, bytes);
+            int unit = 0;
+            while (value >= 1024 && unit < units.Length - 1)
+            {
+                value /= 1024;
+                unit++;
+            }
+
+            return value.ToString(unit == 0 ? "0" : "0.##", CultureInfo.InvariantCulture) + " " + units[unit];
         }
 
 
@@ -1461,28 +1649,87 @@ namespace DBDProceduralPlanner
 
         private void NameBox_TextChanged(object sender, EventArgs e)
         {
-            if (this.isUpdatingInterface || this.map == null)
+            if (this.isUpdatingInterface)
+                return;
+
+            this.UpdateRenameButton();
+        }
+
+
+        private void NameBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter)
+                return;
+
+            e.SuppressKeyPress = true;
+            this.RenameMapFromBox(true);
+        }
+
+
+        private void RenameButton_Click(object sender, EventArgs e)
+        {
+            this.RenameMapFromBox(true);
+        }
+
+
+        /* A name typed in nameBox but not confirmed yet is applied before saving, exporting or closing. */
+        private void CommitPendingRename()
+        {
+            if (this.renameButton.Enabled)
+                this.RenameMapFromBox(true);
+        }
+
+
+        private void UpdateRenameButton()
+        {
+            string name = this.nameBox.Text.Trim();
+            this.renameButton.Enabled = this.map != null && this.isWorking == false && name.Length > 0 && string.Equals(name, this.map.Name, StringComparison.Ordinal) == false;
+        }
+
+
+        /* The name is applied when Rename is pressed (or Enter is hit), so the title and the export dialog follow the new name. */
+        private void RenameMapFromBox(bool warnAboutRegistry)
+        {
+            if (this.map == null || this.isWorking)
                 return;
 
             string name = this.nameBox.Text.Trim();
-            if (name.Length == 0 || name == this.map.Name)
+            if (name.Length == 0)
+            {
+                this.nameBox.Text = this.map.Name;
                 return;
+            }
+
+            if (string.Equals(name, this.map.Name, StringComparison.Ordinal))
+                return;
+
+            if (warnAboutRegistry)
+            {
+                DialogResult answer = LightMessageBox.Show(this, T("RenameWarningMessage", this.map.Name, name), T("RenameWarningTitle"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (answer != DialogResult.Yes)
+                {
+                    this.nameBox.Text = this.map.Name;
+                    this.UpdateRenameButton();
+                    return;
+                }
+            }
 
             this.map.Name = name;
             this.isModified = this.IsChangedSinceSave();
-
-            /* The caret stays where it is: only the header and title follow the name. */
-            this.canvasCard.Header = this.map.Name + (this.map.IsDraft ? "  ·  " + T("DraftTag") : "") + (this.isModified ? "  •" : "");
-            this.Text = (this.isModified ? "• " : "") + this.map.Name + " — " + productName;
+            this.UpdateMapInterface();
+            this.SetStatus(InfoBarSeverity.Success, T("Renamed", name));
         }
 
 
         private void SizeBox_ValueChanged(object sender, EventArgs e)
         {
-            if (this.isUpdatingInterface || this.map == null)
+            if (this.isUpdatingInterface)
                 return;
 
-            this.resizeButton.Enabled = (int)this.widthBox.Value != this.map.Width || (int)this.heightBox.Value != this.map.Height;
+            if (this.map != null)
+                this.resizeButton.Enabled = (int)this.widthBox.Value != this.map.Width || (int)this.heightBox.Value != this.map.Height;
+
+            this.UpdateMapSizeHints();
         }
 
 
@@ -1565,10 +1812,20 @@ namespace DBDProceduralPlanner
             if (this.map == null || this.isWorking)
                 return;
 
-            /* The Select tool paints nothing: a right click lets go of the selection. */
+            /* The Select tool paints nothing: right click lets go, left click/drag selects or moves the selection. */
             if (this.tool == Tool.Select)
             {
-                this.SelectCell(-1, -1);
+                if (e.Button == MouseButtons.Right)
+                    this.ClearSelection();
+                else
+                    this.BeginSelectionDrag(e.X, e.Y);
+                return;
+            }
+
+            if (this.tool == Tool.Eyedropper)
+            {
+                if (e.Button == MouseButtons.Left)
+                    this.CopyCellFromMap(e.X, e.Y, true);
                 return;
             }
 
@@ -1579,6 +1836,12 @@ namespace DBDProceduralPlanner
 
         private void MapView_CellDragged(object sender, MapCellEventArgs e)
         {
+            if (this.tool == Tool.Select)
+            {
+                this.UpdateSelectionDrag(e.X, e.Y);
+                return;
+            }
+
             if (this.strokeStart == null)
                 return;
 
@@ -1588,6 +1851,12 @@ namespace DBDProceduralPlanner
 
         private void MapView_StrokeEnded(object sender, EventArgs e)
         {
+            if (this.tool == Tool.Select && this.selectionDragMode != SelectionDragMode.None)
+            {
+                this.EndSelectionDrag();
+                return;
+            }
+
             if (this.strokeStart == null)
                 return;
 
@@ -1632,12 +1901,42 @@ namespace DBDProceduralPlanner
                 case Tool.Number:
                     this.map.SetNumber(x, y, isErasing ? 0 : TileMap.GetNumberForSlot(this.realm, this.slot));
                     break;
+
+                case Tool.Cell:
+                    if (isErasing)
+                        this.map.ClearCell(x, y);
+                    else if (this.copiedCellPacked != null)
+                        this.map.SetCellPacked(x, y, this.copiedCellPacked, this.copiedCellPainted);
+                    break;
             }
 
             this.mapView.Invalidate();
             this.mapEditVersion++;
             this.UpdateHoverText();
             this.UpdateDetails();
+        }
+
+
+        /* Copies every layer of a cell into the Cell tool; switching to it lets the copied cell be painted right away. */
+        private void CopyCellFromMap(int x, int y, bool switchToCell)
+        {
+            if (this.map == null || this.map.IsInside(x, y) == false)
+                return;
+
+            this.copiedCellPacked = this.map.GetCellPacked(x, y);
+            this.copiedCellPainted = this.map.GetCellPainted(x, y);
+            this.copiedCellType = this.map.GetTileType(x, y);
+            this.copiedCellPath = this.map.GetPath(x, y);
+            this.copiedCellRotation = this.map.GetRotation(x, y);
+            this.copiedCellDensity = this.map.GetDensity(x, y);
+            this.copiedCellNumber = this.map.GetNumber(x, y);
+
+            if (switchToCell)
+                this.SelectTool(Tool.Cell);
+            else
+                this.UpdateToolPanel();
+
+            this.SetStatus(InfoBarSeverity.Success, T("CellCopied"));
         }
 
 
@@ -1682,6 +1981,14 @@ namespace DBDProceduralPlanner
 
                 case Tool.Density:
                     this.brushDensity = density;
+                    break;
+
+                case Tool.Cell:
+                    this.CopyCellFromMap(e.X, e.Y, false);
+                    break;
+
+                case Tool.Eyedropper:
+                    this.CopyCellFromMap(e.X, e.Y, true);
                     break;
             }
 
@@ -1756,6 +2063,7 @@ namespace DBDProceduralPlanner
             this.catalogCancellation = null;
             this.sceneCancellation = null;
             this.catalog = null;
+            this.nativeTiles.Clear();
             this.modelReader = null;
             this.matches = null;
             this.isReadingTiles = false;
@@ -1789,6 +2097,7 @@ namespace DBDProceduralPlanner
 
                 newCatalog.IsLegacy = this.legacyTilesBox.Checked;
                 this.catalog = newCatalog;
+                this.UpdateNativeTiles();
                 this.modelReader = new TileModelReader(source);
                 this.UpdateToolPanel();
 
@@ -1821,6 +2130,22 @@ namespace DBDProceduralPlanner
 
             this.UpdateMatches();
             this.UpdateTilePanel();
+        }
+
+
+        /* The tiles the map's original template asks for: its own tiles, which stay uncolored even after the cells are changed. */
+        private void UpdateNativeTiles()
+        {
+            this.nativeTiles.Clear();
+            if (this.catalog == null || this.nativeMap == null)
+                return;
+
+            TileMatches matches = this.catalog.FindMatches(this.nativeMap);
+            foreach (TileGroup group in matches.Groups)
+            {
+                foreach (TileInfo tile in group.Candidates)
+                    this.nativeTiles.Add(tile.PackagePath);
+            }
         }
 
 
@@ -1981,7 +2306,7 @@ namespace DBDProceduralPlanner
         */
         private void UpdateDetails()
         {
-            string key = string.Join("|", this.selectedCell, this.matchesVersion, this.mapEditVersion, this.tileSeed, this.choiceVersion, this.realTilesBox.Checked, this.catalog == null ? -1 : this.catalog.Tiles.Count, Current == null ? "" : Current.Code);
+            string key = string.Join("|", this.selectedCell, this.selectedCells.Count, this.matchesVersion, this.mapEditVersion, this.tileSeed, this.choiceVersion, this.realTilesBox.Checked, this.catalog == null ? -1 : this.catalog.Tiles.Count, Current == null ? "" : Current.Code);
             if (key == this.detailsKey)
                 return;
 
@@ -1998,6 +2323,8 @@ namespace DBDProceduralPlanner
                 return T("DetailsHint");
 
             List<string> lines = new List<string>();
+            if (this.selectedCells.Count > 1)
+                lines.Add(T("SelectedCellsCount", this.selectedCells.Count));
             lines.Add(T("Cell", x, y));
 
             /* Each layer: its meaning, then what the file stores. */
@@ -2109,10 +2436,10 @@ namespace DBDProceduralPlanner
         }
 
 
-        /* The group of the selected cell, null when nothing is selected or the cell asks for no tile any longer. */
+        /* The group of the selected cell, null when nothing is selected, several cells are selected or the cell asks for no tile any longer. */
         private TileGroup GetSelectedGroup()
         {
-            if (this.matches == null || this.map == null)
+            if (this.matches == null || this.map == null || this.selectedCells.Count > 1)
                 return null;
 
             TileGroup group = this.matches.GetGroup(this.map, this.selectedCell.X, this.selectedCell.Y);
@@ -2120,14 +2447,75 @@ namespace DBDProceduralPlanner
         }
 
 
+        /* Bounding rectangle of the selected cells, empty when nothing is selected. */
+        private Rectangle GetSelectionBounds()
+        {
+            if (this.map == null || this.selectedCells.Count == 0)
+                return Rectangle.Empty;
+
+            int minX = int.MaxValue;
+            int minY = int.MaxValue;
+            int maxX = -1;
+            int maxY = -1;
+            foreach (int cell in this.selectedCells)
+            {
+                int x = cell % this.map.Width;
+                int y = cell / this.map.Width;
+                minX = Math.Min(minX, x);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = Math.Max(maxY, y);
+            }
+
+            return maxX < 0 ? Rectangle.Empty : new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
+        }
+
+
         /*
-            * Both views outline the selected cell, with the whole group when it asks for a tile: a building is chosen as one tile. Any cell of the
-            * map can be selected to see its details; the selection goes when the cell leaves the map.
+            * Both views outline the selected cells, with the whole group when one cell asks for a tile: a building is chosen as one tile.
+            * Several selected cells are outlined one by one in 2D and by their bounds in 3D; the selection goes when a cell leaves the map.
         */
         private void UpdateSelection()
         {
-            if (this.map == null || this.map.IsInside(this.selectedCell.X, this.selectedCell.Y) == false)
+            if (this.map == null)
+            {
+                this.selectedCells.Clear();
                 this.selectedCell = new Point(-1, -1);
+                this.mapView.Selection = Rectangle.Empty;
+                this.mapView.SelectedCells = Array.Empty<int>();
+                this.sceneView.Selection = Rectangle.Empty;
+                return;
+            }
+
+            int cellCount = this.map.Width * this.map.Height;
+            this.selectedCells.RemoveWhere(cell => cell < 0 || cell >= cellCount);
+            int selectedIndex = this.selectedCell.Y * this.map.Width + this.selectedCell.X;
+            if (this.selectedCell.X < 0 || this.selectedCells.Contains(selectedIndex) == false)
+            {
+                this.selectedCell = new Point(-1, -1);
+                if (this.selectedCells.Count > 0)
+                {
+                    int first = this.selectedCells.Min();
+                    this.selectedCell = new Point(first % this.map.Width, first / this.map.Width);
+                }
+            }
+
+            if (this.selectedCells.Count == 0)
+            {
+                this.selectedCell = new Point(-1, -1);
+                this.mapView.Selection = Rectangle.Empty;
+                this.mapView.SelectedCells = Array.Empty<int>();
+                this.sceneView.Selection = Rectangle.Empty;
+                return;
+            }
+
+            if (this.selectedCells.Count > 1)
+            {
+                this.mapView.Selection = Rectangle.Empty;
+                this.mapView.SelectedCells = this.selectedCells.ToArray();
+                this.sceneView.Selection = this.GetSelectionBounds();
+                return;
+            }
 
             TileGroup group = this.GetSelectedGroup();
             Rectangle selection = Rectangle.Empty;
@@ -2136,17 +2524,219 @@ namespace DBDProceduralPlanner
             else if (this.selectedCell.X >= 0)
                 selection = new Rectangle(this.selectedCell.X, this.selectedCell.Y, 1, 1);
 
-            this.sceneView.Selection = selection;
+            this.mapView.SelectedCells = Array.Empty<int>();
             this.mapView.Selection = selection;
+            this.sceneView.Selection = selection;
         }
 
 
         /* Clicking the selected cell again lets go of it, as does (-1, -1). */
         private void SelectCell(int x, int y)
         {
-            this.selectedCell = this.selectedCell == new Point(x, y) ? new Point(-1, -1) : new Point(x, y);
+            if (this.map == null || x < 0 || y < 0 || this.map.IsInside(x, y) == false)
+            {
+                this.selectedCells.Clear();
+                this.selectedCell = new Point(-1, -1);
+            }
+            else
+            {
+                int index = y * this.map.Width + x;
+                bool wasOnlyCell = this.selectedCells.Count == 1 && this.selectedCells.Contains(index);
+                this.selectedCells.Clear();
+                if (wasOnlyCell == false)
+                    this.selectedCells.Add(index);
+                this.selectedCell = wasOnlyCell ? new Point(-1, -1) : new Point(x, y);
+            }
+
             this.UpdateSelection();
             this.UpdateTilePanel();
+        }
+
+
+        private void ClearSelection()
+        {
+            this.selectedCells.Clear();
+            this.selectedCell = new Point(-1, -1);
+            this.UpdateSelection();
+            this.UpdateTilePanel();
+        }
+
+
+        /* A press with Select starts either moving the current selection or dragging a selection rectangle; a click is handled on release. */
+        private void BeginSelectionDrag(int x, int y)
+        {
+            if (this.map == null || this.map.IsInside(x, y) == false)
+                return;
+
+            this.selectionDragStart = new Point(x, y);
+            this.selectionDragRectangle = new Rectangle(x, y, 1, 1);
+            this.selectionDragMoved = false;
+            this.selectionDragAdditive = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
+            int index = y * this.map.Width + x;
+            if (this.selectionDragAdditive == false && this.selectedCells.Contains(index))
+            {
+                this.selectionDragMode = SelectionDragMode.Move;
+                this.selectionMoveStartCells = this.selectedCells.ToList();
+                this.selectionMoveStartMap = this.map.Clone();
+                this.selectionMoveOffsetX = 0;
+                this.selectionMoveOffsetY = 0;
+            }
+            else
+            {
+                this.selectionDragMode = SelectionDragMode.Rectangle;
+                this.selectionMoveStartCells = null;
+                this.selectionMoveStartMap = null;
+            }
+        }
+
+
+        private void UpdateSelectionDrag(int x, int y)
+        {
+            if (this.map == null || this.selectionDragMode == SelectionDragMode.None)
+                return;
+
+            if (this.selectionDragMode == SelectionDragMode.Rectangle)
+            {
+                int left = Math.Min(this.selectionDragStart.X, x);
+                int top = Math.Min(this.selectionDragStart.Y, y);
+                int right = Math.Max(this.selectionDragStart.X, x);
+                int bottom = Math.Max(this.selectionDragStart.Y, y);
+                this.selectionDragRectangle = new Rectangle(left, top, right - left + 1, bottom - top + 1);
+                if (this.selectionDragRectangle.Width > 1 || this.selectionDragRectangle.Height > 1)
+                    this.selectionDragMoved = true;
+
+                this.mapView.SelectedCells = Array.Empty<int>();
+                this.mapView.Selection = this.selectionDragRectangle;
+                this.sceneView.Selection = this.selectionDragRectangle;
+                return;
+            }
+
+            int dx = x - this.selectionDragStart.X;
+            int dy = y - this.selectionDragStart.Y;
+            this.ClampMoveOffset(ref dx, ref dy);
+            if (dx == this.selectionMoveOffsetX && dy == this.selectionMoveOffsetY)
+                return;
+
+            this.selectionDragMoved = true;
+            this.selectionMoveOffsetX = dx;
+            this.selectionMoveOffsetY = dy;
+            this.map.CopyCellsFrom(this.selectionMoveStartMap);
+            this.map.MoveCells(this.selectionMoveStartCells, dx, dy);
+
+            this.selectedCells.Clear();
+            foreach (int cell in this.selectionMoveStartCells)
+            {
+                int movedX = cell % this.map.Width + dx;
+                int movedY = cell / this.map.Width + dy;
+                if (this.map.IsInside(movedX, movedY))
+                    this.selectedCells.Add(movedY * this.map.Width + movedX);
+            }
+
+            this.mapView.SelectedCells = this.selectedCells.ToArray();
+            this.mapView.Selection = Rectangle.Empty;
+            this.sceneView.Selection = this.GetSelectionBounds();
+            this.mapEditVersion++;
+            this.mapView.Invalidate();
+            this.sceneView.Invalidate();
+            this.UpdateHoverText();
+            this.UpdateDetails();
+        }
+
+
+        private void ClampMoveOffset(ref int dx, ref int dy)
+        {
+            if (this.map == null || this.selectionMoveStartCells == null || this.selectionMoveStartCells.Count == 0)
+                return;
+
+            int minX = int.MaxValue;
+            int minY = int.MaxValue;
+            int maxX = -1;
+            int maxY = -1;
+            foreach (int cell in this.selectionMoveStartCells)
+            {
+                int x = cell % this.map.Width;
+                int y = cell / this.map.Width;
+                minX = Math.Min(minX, x);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = Math.Max(maxY, y);
+            }
+
+            dx = Math.Clamp(dx, -minX, this.map.Width - 1 - maxX);
+            dy = Math.Clamp(dy, -minY, this.map.Height - 1 - maxY);
+        }
+
+
+        private void EndSelectionDrag()
+        {
+            if (this.selectionDragMode == SelectionDragMode.None)
+                return;
+
+            SelectionDragMode mode = this.selectionDragMode;
+            bool moved = this.selectionDragMoved;
+            this.selectionDragMode = SelectionDragMode.None;
+
+            if (mode == SelectionDragMode.Move && moved)
+            {
+                TileMap before = this.selectionMoveStartMap;
+                this.selectionMoveStartCells = null;
+                this.selectionMoveStartMap = null;
+                this.selectedCell = new Point(-1, -1);
+                this.PushUndo(before);
+                this.OnMapEdited(false);
+                this.SetStatus(InfoBarSeverity.Success, T("MovedCells", this.selectedCells.Count));
+                return;
+            }
+
+            if (mode == SelectionDragMode.Rectangle && moved)
+            {
+                this.selectionMoveStartCells = null;
+                this.selectionMoveStartMap = null;
+                if (this.selectionDragAdditive == false)
+                    this.selectedCells.Clear();
+
+                for (int y = this.selectionDragRectangle.Top; y < this.selectionDragRectangle.Bottom; y++)
+                {
+                    for (int x = this.selectionDragRectangle.Left; x < this.selectionDragRectangle.Right; x++)
+                    {
+                        if (this.map.IsInside(x, y))
+                            this.selectedCells.Add(y * this.map.Width + x);
+                    }
+                }
+
+                this.selectedCell = new Point(-1, -1);
+                this.UpdateSelection();
+                this.UpdateTilePanel();
+                return;
+            }
+
+            this.selectionMoveStartCells = null;
+            this.selectionMoveStartMap = null;
+            int startX = this.selectionDragStart.X;
+            int startY = this.selectionDragStart.Y;
+
+            /* Clicking inside a multi-selection without dragging keeps it; a single selected cell still toggles off. */
+            if (mode == SelectionDragMode.Move && this.selectedCells.Count > 1)
+                return;
+
+            if (this.selectionDragAdditive)
+            {
+                if (this.map.IsInside(startX, startY))
+                {
+                    int index = startY * this.map.Width + startX;
+                    if (this.selectedCells.Contains(index))
+                        this.selectedCells.Remove(index);
+                    else
+                        this.selectedCells.Add(index);
+                }
+                this.selectedCell = this.selectedCells.Contains(startY * this.map.Width + startX) ? new Point(startX, startY) : new Point(-1, -1);
+                this.UpdateSelection();
+                this.UpdateTilePanel();
+            }
+            else
+            {
+                this.SelectCell(startX, startY);
+            }
         }
 
 
@@ -2155,6 +2745,12 @@ namespace DBDProceduralPlanner
         {
             if (this.map == null || this.isWorking || this.tool == Tool.Select)
                 return;
+
+            if (this.tool == Tool.Eyedropper)
+            {
+                this.CopyCellFromMap(e.X, e.Y, true);
+                return;
+            }
 
             this.strokeStart = this.map.Clone();
             this.ApplyBrushAt(e.X, e.Y, false);
@@ -2363,6 +2959,7 @@ namespace DBDProceduralPlanner
                 return;
 
             this.catalog.IsLegacy = this.legacyTilesBox.Checked;
+            this.UpdateNativeTiles();
             this.UpdateMatches();
         }
 
@@ -2372,6 +2969,84 @@ namespace DBDProceduralPlanner
             this.mapView.IsCompassShown = this.compassBox.Checked;
             this.sceneView.IsCompassShown = this.compassBox.Checked;
             Settings.SetCompassShown(this.compassBox.Checked);
+        }
+
+
+        /* On: the 2D view shrinks the map to fit. Off: the scale box appears and the tiles keep the chosen size with scroll bars where they don't fit. */
+        private void AutoScaleBox_CheckedChanged(object sender, EventArgs e)
+        {
+            this.mapView.IsAutoScale = this.autoScaleBox.Checked;
+            this.UpdateScaleControls();
+            this.PerformLayout();
+        }
+
+
+        /* The 3D view has no auto scale switch or scale box; in 2D they show to the right of the clock. */
+        private void UpdateScaleControls()
+        {
+            bool is2D = this.view3DButton.Checked == false;
+            this.autoScaleBox.Visible = is2D;
+            this.scaleBox.Visible = is2D && this.autoScaleBox.Checked == false;
+        }
+
+
+        private void ScaleBox_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (this.isUpdatingInterface || this.scaleBox.SelectedIndex < 0 || this.scaleBox.SelectedIndex >= scalePercents.Length)
+                return;
+
+            this.SetScale(scalePercents[this.scaleBox.SelectedIndex]);
+        }
+
+
+        /* Typing a value applies it as it's typed; a number that isn't in the presets is kept as it is. */
+        private void ScaleBox_TextChanged(object sender, EventArgs e)
+        {
+            if (this.isUpdatingInterface)
+                return;
+
+            int percent;
+            if (TryParseScale(this.scaleBox.Text, out percent))
+                this.SetScale(percent);
+        }
+
+
+        /* Enter puts the typed value in the "85%" form and clamps it to the allowed range. */
+        private void ScaleBox_TextSubmitted(object sender, EventArgs e)
+        {
+            int percent;
+            if (TryParseScale(this.scaleBox.Text, out percent))
+                this.SetScale(percent);
+
+            this.isUpdatingInterface = true;
+            this.scaleBox.Text = this.scalePercent + "%";
+            this.isUpdatingInterface = false;
+        }
+
+
+        private void SetScale(int percent)
+        {
+            percent = Math.Clamp(percent, MapView.MinimumScalePercent, MapView.MaximumScalePercent);
+            if (percent == this.scalePercent)
+                return;
+
+            this.scalePercent = percent;
+            this.mapView.ScalePercent = percent;
+        }
+
+
+        /* A whole number of percent, with or without the % sign, kept between MapView's limits. */
+        private static bool TryParseScale(string text, out int percent)
+        {
+            percent = 0;
+            string cleaned = (text ?? "").Trim().TrimEnd('%').Trim();
+
+            int value;
+            if (int.TryParse(cleaned, out value) == false || value <= 0)
+                return false;
+
+            percent = Math.Clamp(value, MapView.MinimumScalePercent, MapView.MaximumScalePercent);
+            return true;
         }
 
 
@@ -2408,6 +3083,7 @@ namespace DBDProceduralPlanner
             this.sceneView.Visible = isScene;
             this.freeCameraBox.Visible = isScene;
             this.realTilesBox.Visible = isScene;
+            this.UpdateScaleControls();
 
             /* Showing or hiding a switch only lays out the card it's on; the row is placed by the window's layout, so it runs again. */
             this.PerformLayout();
@@ -2445,7 +3121,7 @@ namespace DBDProceduralPlanner
         /* In the order of Tool. */
         private LightRadioButton[] GetToolButtons()
         {
-            return new LightRadioButton[] { this.toolStampButton, this.toolTypeButton, this.toolPathButton, this.toolDensityButton, this.toolNumberButton, this.toolSelectButton };
+            return new LightRadioButton[] { this.toolStampButton, this.toolTypeButton, this.toolPathButton, this.toolDensityButton, this.toolNumberButton, this.toolSelectButton, this.toolCellButton, this.toolEyedropperButton };
         }
 
 
@@ -2506,6 +3182,10 @@ namespace DBDProceduralPlanner
                         this.brushBox.Items.Add(T("Density" + density));
                     selectedBrush = Array.IndexOf(brushDensities, this.brushDensity);
                     break;
+
+                case Tool.Cell:
+                case Tool.Eyedropper:
+                    break;
             }
 
             if (this.brushBox.Items.Count > 0)
@@ -2515,12 +3195,16 @@ namespace DBDProceduralPlanner
             bool isStamp = this.tool == Tool.Stamp;
             bool isPath = this.tool == Tool.Path;
             bool isNumber = this.tool == Tool.Number;
+            bool isCell = this.tool == Tool.Cell || this.tool == Tool.Eyedropper;
 
             bool isSelect = this.tool == Tool.Select;
-            this.brushLabel.Visible = isNumber == false && isSelect == false;
-            this.brushBox.Visible = isNumber == false && isSelect == false;
+            bool showVariants = isStamp && Stamps.HasVariants(Stamps.All[this.stampIndex]);
+            this.brushLabel.Visible = isNumber == false && isSelect == false && isCell == false;
+            this.brushBox.Visible = isNumber == false && isSelect == false && isCell == false;
+            this.variantLabel.Visible = showVariants;
+            this.variantBox.Visible = showVariants;
             this.selectHint.Visible = isSelect;
-            this.brushHint.Visible = isStamp;
+            this.brushHint.Visible = isStamp || isCell;
             this.rotationLabel.Visible = this.IsRotationShown();
             this.rotationBox.Visible = this.IsRotationShown();
             this.rotationHint.Visible = this.IsRotationShown() && this.HasRotationNote();
@@ -2531,6 +3215,28 @@ namespace DBDProceduralPlanner
             this.slotBox.Visible = isNumber;
             this.slotHint.Visible = isNumber;
 
+
+            if (showVariants)
+            {
+                this.variantBox.Items.Clear();
+                this.variantBox.Items.Add(T("StampAutoVariant"));
+                List<TileInfo> variants = Stamps.GetVariantTiles(Stamps.All[this.stampIndex], this.realm, this.catalog);
+                int selectedVariant = 0;
+                for (int i = 0; i < variants.Count; i++)
+                {
+                    TileInfo tile = variants[i];
+                    bool isOther = this.nativeTiles.Count > 0 && this.nativeTiles.Contains(tile.PackagePath) == false;
+                    string origin = T(isOther ? "TileFromOtherMap" : "TileFromThisMap");
+                    this.variantBox.Items.Add((isOther ? "◇ " : "") + tile.Name + "  ·  " + origin);
+                    if (this.chosenVariantPath.Length > 0 && string.Equals(tile.PackagePath, this.chosenVariantPath, StringComparison.OrdinalIgnoreCase))
+                        selectedVariant = i + 1;
+                }
+
+                if (selectedVariant == 0)
+                    this.chosenVariantPath = "";
+                if (this.variantBox.Items.Count > 0)
+                    this.variantBox.SelectedIndex = selectedVariant;
+            }
 
             if (isStamp)
             {
@@ -2546,7 +3252,31 @@ namespace DBDProceduralPlanner
                     if (recipe.Path != PathType.None)
                         hint += " · " + T("Path" + recipe.Path);
                     hint += Environment.NewLine + (recipe.Tile != null ? T("StampFromTile", recipe.Tile.Name) : T("StampGuessed"));
+                    if (recipe.Tile != null && this.nativeTiles.Count > 0 && this.nativeTiles.Contains(recipe.Tile.PackagePath) == false)
+                        hint += " · " + T("TileFromOtherMap");
                     this.brushHint.Text = hint;
+                }
+            }
+            else if (this.tool == Tool.Eyedropper)
+            {
+                this.brushHint.Text = T("EyedropperHint");
+            }
+            else if (this.tool == Tool.Cell)
+            {
+                if (this.copiedCellPacked == null)
+                {
+                    this.brushHint.Text = T("CellBrushEmptyHint");
+                }
+                else
+                {
+                    List<string> parts = new List<string>();
+                    parts.Add(T("Type" + this.copiedCellType));
+                    parts.Add(this.copiedCellNumber > 0 ? T("NumberValue", this.copiedCellNumber) : T("CellTypeOnly"));
+                    if (this.copiedCellPath != PathType.None || this.copiedCellRotation >= 0)
+                        parts.Add(T("Path" + this.copiedCellPath) + (this.copiedCellRotation >= 0 ? " " + this.copiedCellRotation + "°" : ""));
+                    if (this.copiedCellDensity != Density.Unspecified)
+                        parts.Add(T("Density" + this.copiedCellDensity));
+                    this.brushHint.Text = T("CellBrushHint", string.Join(" · ", parts));
                 }
             }
 
@@ -2608,7 +3338,11 @@ namespace DBDProceduralPlanner
         /* What the current stamp paints in the current realm, from the game's tiles when they're loaded. */
         private StampRecipe GetStampRecipe()
         {
-            return Stamps.GetRecipe(Stamps.All[this.stampIndex], this.realm, this.catalog);
+            TileInfo chosen = null;
+            if (this.chosenVariantPath.Length > 0 && this.catalog != null)
+                chosen = this.catalog.Tiles.FirstOrDefault(tile => string.Equals(tile.PackagePath, this.chosenVariantPath, StringComparison.OrdinalIgnoreCase));
+
+            return Stamps.GetRecipe(Stamps.All[this.stampIndex], this.realm, this.catalog, chosen);
         }
 
 
@@ -2625,6 +3359,22 @@ namespace DBDProceduralPlanner
                 case Tool.Path: this.brushPath = brushPaths[index]; break;
                 case Tool.Density: this.brushDensity = brushDensities[index]; break;
             }
+
+            this.UpdateToolPanel();
+        }
+
+
+        private void VariantBox_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (this.isUpdatingInterface || this.tool != Tool.Stamp)
+                return;
+
+            int index = this.variantBox.SelectedIndex;
+            List<TileInfo> variants = Stamps.GetVariantTiles(Stamps.All[this.stampIndex], this.realm, this.catalog);
+            if (index <= 0 || index - 1 >= variants.Count)
+                this.chosenVariantPath = "";
+            else
+                this.chosenVariantPath = variants[index - 1].PackagePath;
 
             this.UpdateToolPanel();
         }
@@ -2698,13 +3448,13 @@ namespace DBDProceduralPlanner
             /* The template list finds templates by their first letters, single keys stay with it. */
             if (modifiers == Keys.None && isTyping == false && isInList == false && this.isWorking == false)
             {
-                if (key >= Keys.D1 && key <= Keys.D6)
+                if (key >= Keys.D1 && key <= Keys.D8)
                 {
                     this.SelectTool((Tool)(key - Keys.D1));
                     return true;
                 }
 
-                if (key >= Keys.NumPad1 && key <= Keys.NumPad6)
+                if (key >= Keys.NumPad1 && key <= Keys.NumPad8)
                 {
                     this.SelectTool((Tool)(key - Keys.NumPad1));
                     return true;
@@ -2728,11 +3478,9 @@ namespace DBDProceduralPlanner
                     return true;
                 }
 
-                if (key == Keys.Escape && this.selectedCell.X >= 0)
+                if (key == Keys.Escape && (this.selectedCell.X >= 0 || this.selectedCells.Count > 0))
                 {
-                    this.selectedCell = new Point(-1, -1);
-                    this.UpdateSelection();
-                    this.UpdateTilePanel();
+                    this.ClearSelection();
                     return true;
                 }
             }

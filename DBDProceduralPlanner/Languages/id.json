@@ -49,7 +49,15 @@
   "ToolDensity": "Kepadatan",
   "ToolNumber": "Nomor",
   "ToolSelect": "Pilih",
-  "SelectHint": "Klik sel untuk memilihnya dan melihat detailnya; klik lagi atau klik kanan untuk melepasnya. Ctrl+klik memilih dengan alat apa pun, Esc membatalkan pilihan.",
+  "ToolCell": "Sel",
+  "ToolEyedropper": "Pipet",
+  "SelectHint": "Klik sel untuk memilihnya; Shift+klik menambah atau menghapus sel; seret pilihan untuk memindahkannya (sel lama menjadi kosong); seret di tempat lain untuk memilih persegi panjang. Klik kanan atau Esc membatalkan pilihan.",
+  "EyedropperHint": "Klik sel untuk menyalin semua propertinya, lalu gambar dengan alat Sel.",
+  "CellBrushEmptyHint": "Belum ada sel yang disalin. Gunakan Pipet pada sel terlebih dahulu.",
+  "CellBrushHint": "Sel yang disalin: {0}",
+  "CellCopied": "Sel disalin.",
+  "MovedCells": "Sel dipindahkan: {0}.",
+  "SelectedCellsCount": "Sel terpilih: {0}",
   "Brush": "Kuas",
   "Rotation": "Rotasi",
   "Realm": "Realm",
@@ -100,8 +108,15 @@
   "Width": "Lebar",
   "Height": "Tinggi",
   "Resize": "Ubah ukuran",
+  "Rename": "Ganti nama",
   "MapRealm": "Realm peta: {0}",
   "MapNoRealm": "Belum ada realm: peta tidak memiliki Nomor.",
+  "MapDimensions": "Ukuran peta: {0} × {1} m",
+  "MapFileSize": "Ukuran file: {0}",
+  "MapSizeWarningLarge": "Peta ini lebih besar dari biasanya.",
+  "MapSizeWarningGiant": "Peta ini sangat besar dan dapat menimbulkan masalah.",
+  "MapSizeWarningUnreasonable": "Peta ini di luar batas wajar: kinerjanya diragukan.",
+  "MapSizeWarningExtreme": "Ukuran ekstrem: penggunaan memori sangat besar dan game atau perencana bisa gagal.",
   "Ready": "Siap.",
   "Loading": "Memuat arsip…",
   "Loaded": "{0} file dimuat, {1} templat ditemukan.",
@@ -117,6 +132,9 @@
   "Reverted": "{0} dikembalikan seperti di dalam game.",
   "MapCreated": "Peta baru 8 × 8 dibuat.",
   "Resized": "Ukuran diubah menjadi {0} × {1}.",
+  "Renamed": "Peta diganti nama menjadi {0}.",
+  "RenameWarningTitle": "Ganti nama peta",
+  "RenameWarningMessage": "Jika Anda memberi level nama unik, level itu harus ada di Asset Registry game agar game dapat memuat dan memperhitungkannya.\n\nGanti nama “{0}” menjadi “{1}”?",
   "ProjectImported": "{0} diimpor.",
   "ProjectExported": "{0} diekspor.",
   "DiscardTitle": "Ekspor perubahan?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Tidak ada ubin yang cocok: {0}.",
   "TilesFit": "{0} ubin cocok: {1}. ● adalah yang digambar tampilan 3D.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "peta lain",
+  "TileFromThisMap": "peta ini",
+  "TileVariant": "Varian",
+  "StampAutoVariant": "Otomatis",
   "TileSlot": "slot {0} dari {1}",
   "TilesPlacing": "Menempatkan ubin… {0} / {1}",
   "TilesPlaced": "{0} ubin digambar. {1} sel tanpa ubin yang cocok, {2} ubin tidak menggambar apa pun; di sana tampil block-out.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Realm dengan ubin: {0}.",
   "FreeCamera": "Kamera bebas",
   "Compass": "Jam",
+  "AutoScale": "Skala otomatis",
   "CompassNorth": "U",
   "CompassEast": "T",
   "CompassSouth": "S",
@@ -246,3 +269,9 @@
   "UndraftTip": "Biarkan pemilihan peta acak memilih templat ini lagi. Ekspor sebagai paket game (.uasset) untuk membawa perubahan ke dalam game.",
   "Undrafted": "{0} bukan draf lagi. Ekspor sebagai paket game (.uasset) untuk membawa perubahan ke dalam game."
 }
+
+
+
+
+
+

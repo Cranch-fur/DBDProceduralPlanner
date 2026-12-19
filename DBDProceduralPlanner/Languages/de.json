@@ -49,7 +49,15 @@
   "ToolDensity": "Dichte",
   "ToolNumber": "Nummer",
   "ToolSelect": "Auswahl",
-  "SelectHint": "Klicke auf eine Zelle, um sie auszuwählen und Details zu sehen; klicke erneut oder rechts, um sie freizugeben. Strg+Klick wählt mit jedem Werkzeug aus, Esc hebt die Auswahl auf.",
+  "ToolCell": "Zelle",
+  "ToolEyedropper": "Pipette",
+  "SelectHint": "Klicke auf eine Zelle, um sie auszuwählen; Shift+Klick fügt Zellen hinzu oder entfernt sie; ziehe eine Auswahl, um sie zu verschieben (die alten Zellen werden leer); ziehe woanders, um ein Rechteck auszuwählen. Rechtsklick oder Esc hebt die Auswahl auf.",
+  "EyedropperHint": "Klicke auf eine Zelle, um alle ihre Eigenschaften zu kopieren, und male dann mit dem Zellwerkzeug.",
+  "CellBrushEmptyHint": "Noch keine Zelle kopiert. Nimm zuerst die Pipette an einer Zelle.",
+  "CellBrushHint": "Kopierte Zelle: {0}",
+  "CellCopied": "Zelle kopiert.",
+  "MovedCells": "Verschobene Zellen: {0}.",
+  "SelectedCellsCount": "Ausgewählte Zellen: {0}",
   "Brush": "Pinsel",
   "Rotation": "Drehung",
   "Realm": "Reich",
@@ -100,8 +108,15 @@
   "Width": "Breite",
   "Height": "Höhe",
   "Resize": "Größe ändern",
+  "Rename": "Umbenennen",
   "MapRealm": "Reich der Karte: {0}",
   "MapNoRealm": "Noch kein Reich: Die Karte hat keine Nummern.",
+  "MapDimensions": "Kartengröße: {0} × {1} m",
+  "MapFileSize": "Dateigröße: {0}",
+  "MapSizeWarningLarge": "Diese Karte ist größer als üblich.",
+  "MapSizeWarningGiant": "Diese Karte ist riesig und kann Probleme verursachen.",
+  "MapSizeWarningUnreasonable": "Diese Karte ist jenseits des Vernünftigen: die Leistung ist fragwürdig.",
+  "MapSizeWarningExtreme": "Extreme Größe: Der Speicherbedarf ist enorm, Spiel oder Planer können ausfallen.",
   "Ready": "Bereit.",
   "Loading": "Archive werden geladen…",
   "Loaded": "{0} Dateien geladen, {1} Vorlagen gefunden.",
@@ -117,6 +132,9 @@
   "Reverted": "{0} auf den Stand im Spiel zurückgesetzt.",
   "MapCreated": "Neue 8 × 8-Karte erstellt.",
   "Resized": "Größe auf {0} × {1} geändert.",
+  "Renamed": "Karte in {0} umbenannt.",
+  "RenameWarningTitle": "Karte umbenennen",
+  "RenameWarningMessage": "Wenn du dem Level einen eindeutigen Namen gibst, muss es im Asset Registry des Spiels stehen, damit das Spiel es laden und berücksichtigen kann.\n\n„{0}“ in „{1}“ umbenennen?",
   "ProjectImported": "{0} importiert.",
   "ProjectExported": "{0} exportiert.",
   "DiscardTitle": "Änderungen exportieren?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Keine Kachel passt: {0}.",
   "TilesFit": "{0} Kacheln passen: {1}. ● ist die in 3D gezeichnete.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "andere Karte",
+  "TileFromThisMap": "diese Karte",
+  "TileVariant": "Variante",
+  "StampAutoVariant": "Automatisch",
   "TileSlot": "Slot {0} von {1}",
   "TilesPlacing": "Kacheln werden platziert… {0} / {1}",
   "TilesPlaced": "{0} Kacheln gezeichnet. {1} Zellen ohne passende Kachel, {2} Kacheln haben nichts gezeichnet; dort ist das Block-out zu sehen.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Reiche mit Kacheln: {0}.",
   "FreeCamera": "Freie Kamera",
   "Compass": "Uhr",
+  "AutoScale": "Automatisch skalieren",
   "CompassNorth": "N",
   "CompassEast": "O",
   "CompassSouth": "S",
@@ -246,3 +269,9 @@
   "UndraftTip": "Die zufällige Kartenauswahl darf diese Vorlage wieder wählen. Exportiere sie als Spielpaket (.uasset), um die Änderung ins Spiel zu bringen.",
   "Undrafted": "{0} ist kein Entwurf mehr. Exportiere die Karte als Spielpaket (.uasset), um die Änderung ins Spiel zu bringen."
 }
+
+
+
+
+
+

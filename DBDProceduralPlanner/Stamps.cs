@@ -131,6 +131,48 @@ namespace DBDProceduralPlanner
         }
 
 
+        /* The stamp kinds whose realm has concrete structure tiles to choose from: main building, shack, landmark, maze, signature. */
+        public static bool HasVariants(Stamp stamp)
+        {
+            return stamp != null && (stamp.Kind == StampKind.MainBuilding || stamp.Kind == StampKind.Shack || stamp.Kind == StampKind.Landmark || stamp.Kind == StampKind.Maze || stamp.Kind == StampKind.Signature);
+        }
+
+
+        private static bool MatchesKind(Stamp stamp, TileInfo tile)
+        {
+            switch (stamp.Kind)
+            {
+                case StampKind.MainBuilding:
+                    return tile.Type == TileType.Building && tile.IsMainBuilding;
+
+                case StampKind.Shack:
+                    return tile.Type == TileType.Building && tile.IsMainBuilding == false && tile.Width == 1 && tile.Height == 1;
+
+                default:
+                    return tile.Type == stamp.Type;
+            }
+        }
+
+
+        /* The concrete tiles of the stamp's kind in the realm, from this map and from the other maps that share the realm. */
+        public static List<TileInfo> GetVariantTiles(Stamp stamp, int realm, TileCatalog catalog)
+        {
+            List<TileInfo> variants = new List<TileInfo>();
+            if (stamp == null || catalog == null || HasVariants(stamp) == false)
+                return variants;
+
+            foreach (TileInfo tile in catalog.GetRealmTiles(realm))
+            {
+                if (tile.IsExit || tile.IsPlaceHolder || tile.Number < 0 || tile.Slot < 1 || tile.Slot > TileMap.NumbersPerRealm || MatchesKind(stamp, tile) == false)
+                    continue;
+
+                variants.Add(tile);
+            }
+
+            return variants.OrderBy(tile => tile.Slot).ThenBy(tile => tile.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+
         /*
             * What the stamp paints in the realm. The game picks a tile by Type, Number, Path and Density together (a shack and a main building
             * may share a Number and differ by Path alone), and the slots differ from realm to realm, so the values are taken from the realm's own
@@ -139,9 +181,10 @@ namespace DBDProceduralPlanner
             * - Shack: a 1 x 1 Building that isn't the main building, one with a basement first.
             * - Any: a forest's slot and path, Any taking forests too.
             * - Anything else: the slot and path most of the realm's tiles of that Type ask for, a 1 x 1 tile first.
+            * A chosen structure tile (another map's main building, a shack, a landmark, a maze or a signature) takes its values directly.
             * Density is left Unspecified, which the game reads as any. Escape tiles are left out: the game places them itself.
         */
-        public static StampRecipe GetRecipe(Stamp stamp, int realm, TileCatalog catalog)
+        public static StampRecipe GetRecipe(Stamp stamp, int realm, TileCatalog catalog, TileInfo chosenTile = null)
         {
             StampRecipe guess = new StampRecipe();
             guess.Type = stamp.Type;
@@ -151,6 +194,18 @@ namespace DBDProceduralPlanner
 
             if (stamp.Kind == StampKind.Clear || catalog == null)
                 return guess;
+
+            if (chosenTile != null && HasVariants(stamp) && chosenTile.Realm == realm && chosenTile.Slot >= 1 && chosenTile.Slot <= TileMap.NumbersPerRealm && MatchesKind(stamp, chosenTile))
+            {
+                StampRecipe chosenRecipe = new StampRecipe();
+                chosenRecipe.Type = stamp.Type;
+                chosenRecipe.Slot = chosenTile.Slot;
+                chosenRecipe.Path = chosenTile.Path;
+                chosenRecipe.Width = chosenTile.Width;
+                chosenRecipe.Height = chosenTile.Height;
+                chosenRecipe.Tile = chosenTile;
+                return chosenRecipe;
+            }
 
             List<TileInfo> tiles = catalog.GetRealmTiles(realm).Where(tile => tile.IsExit == false && tile.IsPlaceHolder == false && tile.Number >= 0 && tile.Slot >= 1 && tile.Slot <= TileMap.NumbersPerRealm).ToList();
             List<TileInfo> kind;

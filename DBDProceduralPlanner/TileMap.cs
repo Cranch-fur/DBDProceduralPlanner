@@ -141,7 +141,10 @@ namespace DBDProceduralPlanner
         public const int MaximumNumber = 256;
         public const int MaximumRealm = 26;
         public const int NumbersPerRealm = 10;
-        public const int MaximumSide = 64;
+
+        /* The game's tiles are 16 m squares (1600 Unreal units). The game has no fixed size limit; the planner stops at the float index limit. */
+        public const int CellSizeMeters = 16;
+        public const int MaximumSide = 4096;
 
         private static readonly string[] defaultLayerNames = new string[] { "Base", "Paths", "Types", "Numbers" };
 
@@ -350,6 +353,81 @@ namespace DBDProceduralPlanner
         {
             for (int layer = 0; layer < this.Layers.Count; layer++)
                 this.SetLayerValue(layer, x, y, 0, 0);
+        }
+
+
+        /* Every layer's raw packed value and painted flag for one cell, and writing them back (for the eyedropper & moving cells). */
+        public int[] GetCellPacked(int x, int y)
+        {
+            int index = y * this.Width + x;
+            int[] values = new int[this.Layers.Count];
+            for (int layer = 0; layer < this.Layers.Count; layer++)
+                values[layer] = this.Layers[layer].Cells[index];
+
+            return values;
+        }
+
+
+        public bool[] GetCellPainted(int x, int y)
+        {
+            int index = y * this.Width + x;
+            bool[] values = new bool[this.Layers.Count];
+            for (int layer = 0; layer < this.Layers.Count; layer++)
+                values[layer] = this.Layers[layer].Painted[index];
+
+            return values;
+        }
+
+
+        public void SetCellPacked(int x, int y, int[] packed, bool[] painted)
+        {
+            int index = y * this.Width + x;
+            for (int layer = 0; layer < this.Layers.Count; layer++)
+            {
+                this.Layers[layer].Cells[index] = packed != null && layer < packed.Length ? packed[layer] : TileLayer.EmptyCell;
+                this.Layers[layer].Painted[index] = painted != null && layer < painted.Length && painted[layer];
+            }
+        }
+
+
+        /* Restores every cell from a same-size snapshot, used while previewing a move. */
+        public void CopyCellsFrom(TileMap source)
+        {
+            if (source == null || source.Width != this.Width || source.Height != this.Height || source.Layers.Count != this.Layers.Count)
+                return;
+
+            for (int layer = 0; layer < this.Layers.Count; layer++)
+            {
+                Array.Copy(source.Layers[layer].Cells, this.Layers[layer].Cells, this.Layers[layer].Cells.Length);
+                Array.Copy(source.Layers[layer].Painted, this.Layers[layer].Painted, this.Layers[layer].Painted.Length);
+            }
+        }
+
+
+        /* Moves the chosen cells by dx/dy cells, preserving all layers; cells left behind become empty. */
+        public void MoveCells(IEnumerable<int> cells, int dx, int dy)
+        {
+            List<(int X, int Y, int[] Packed, bool[] Painted)> states = new List<(int X, int Y, int[] Packed, bool[] Painted)>();
+            foreach (int cell in cells)
+            {
+                int x = cell % this.Width;
+                int y = cell / this.Width;
+                if (this.IsInside(x, y) == false)
+                    continue;
+
+                states.Add((x, y, this.GetCellPacked(x, y), this.GetCellPainted(x, y)));
+            }
+
+            foreach ((int X, int Y, int[] Packed, bool[] Painted) state in states)
+                this.ClearCell(state.X, state.Y);
+
+            foreach ((int X, int Y, int[] Packed, bool[] Painted) state in states)
+            {
+                int x = state.X + dx;
+                int y = state.Y + dy;
+                if (this.IsInside(x, y))
+                    this.SetCellPacked(x, y, state.Packed, state.Painted);
+            }
         }
 
 

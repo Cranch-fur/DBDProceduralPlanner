@@ -49,7 +49,15 @@
   "ToolDensity": "Density",
   "ToolNumber": "Number",
   "ToolSelect": "Select",
-  "SelectHint": "Click a cell to select it and see its details; click it again or right-click to let go. Ctrl+click selects with any tool, Esc deselects.",
+  "ToolCell": "Cell",
+  "ToolEyedropper": "Eyedropper",
+  "SelectHint": "Click a cell to select it; Shift+click adds or removes cells; drag a selection to move it (the old cells become empty); drag elsewhere to select a rectangle. Right-click or Esc deselects.",
+  "EyedropperHint": "Click a cell to copy all its properties, then paint with the Cell tool.",
+  "CellBrushEmptyHint": "No cell copied yet. Use the Eyedropper on a cell first.",
+  "CellBrushHint": "Copied cell: {0}",
+  "CellCopied": "Cell copied.",
+  "MovedCells": "Moved cells: {0}.",
+  "SelectedCellsCount": "Selected cells: {0}",
   "Brush": "Brush",
   "Rotation": "Rotation",
   "Realm": "Realm",
@@ -100,8 +108,15 @@
   "Width": "Width",
   "Height": "Height",
   "Resize": "Resize",
+  "Rename": "Rename",
   "MapRealm": "Map realm: {0}",
   "MapNoRealm": "No realm yet: the map has no Numbers.",
+  "MapDimensions": "Map size: {0} × {1} m",
+  "MapFileSize": "File size: {0}",
+  "MapSizeWarningLarge": "This map is larger than usual.",
+  "MapSizeWarningGiant": "This map is giant and may cause problems.",
+  "MapSizeWarningUnreasonable": "This map is beyond reasonable: performance is questionable.",
+  "MapSizeWarningExtreme": "Extreme size: memory use is huge and the game or planner may fail.",
   "Ready": "Ready.",
   "Loading": "Loading archives…",
   "Loaded": "{0} files loaded, {1} templates found.",
@@ -117,6 +132,9 @@
   "Reverted": "Back to {0} as the game has it.",
   "MapCreated": "New 8 × 8 map created.",
   "Resized": "Resized to {0} × {1}.",
+  "Renamed": "Map renamed to {0}.",
+  "RenameWarningTitle": "Rename map",
+  "RenameWarningMessage": "If you give the level a unique name, it must be in the game's Asset Registry so the game can load and account for it.\n\nRename “{0}” to “{1}”?",
   "ProjectImported": "{0} imported.",
   "ProjectExported": "{0} exported.",
   "DiscardTitle": "Export changes?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "No tile fits: {0}.",
   "TilesFit": "{0} tiles fit: {1}. ● is the one the 3D view drew.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "other map",
+  "TileFromThisMap": "this map",
+  "TileVariant": "Variant",
+  "StampAutoVariant": "Automatic",
   "TileSlot": "slot {0} of {1}",
   "TilesPlacing": "Placing tiles… {0} / {1}",
   "TilesPlaced": "Drew {0} tiles. {1} cells have no fitting tile, {2} tiles drew nothing; the block-out shows there.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Realms with tiles: {0}.",
   "FreeCamera": "Free camera",
   "Compass": "Clock",
+  "AutoScale": "Auto scale",
   "CompassNorth": "N",
   "CompassEast": "E",
   "CompassSouth": "S",
@@ -246,3 +269,9 @@
   "UndraftTip": "Let random map selection pick this template again. Export it as a game package (.uasset) to carry the change into the game.",
   "Undrafted": "{0} is no longer a draft. Export it as a game package (.uasset) to carry the change into the game."
 }
+
+
+
+
+
+

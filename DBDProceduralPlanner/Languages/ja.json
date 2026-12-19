@@ -49,7 +49,15 @@
   "ToolDensity": "密度",
   "ToolNumber": "番号",
   "ToolSelect": "選択",
-  "SelectHint": "セルをクリックすると選択して詳細を表示します。もう一度クリックするか右クリックで解除します。Ctrl+クリックでどのツールでも選択でき、Esc で選択解除します。",
+  "ToolCell": "セル",
+  "ToolEyedropper": "スポイト",
+  "SelectHint": "セルをクリックして選択。Shift+クリックでセルを追加・解除。選択範囲をドラッグすると移動します（元のセルは空になります）。別の場所をドラッグすると矩形選択。右クリックまたは Esc で解除。",
+  "EyedropperHint": "セルをクリックするとすべてのプロパティをコピーします。その後セルツールで描画できます。",
+  "CellBrushEmptyHint": "まだセルをコピーしていません。先にスポイトでセルを選んでください。",
+  "CellBrushHint": "コピーしたセル：{0}",
+  "CellCopied": "セルをコピーしました。",
+  "MovedCells": "移動したセル：{0}。",
+  "SelectedCellsCount": "選択中のセル：{0}",
   "Brush": "ブラシ",
   "Rotation": "回転",
   "Realm": "レルム",
@@ -100,8 +108,15 @@
   "Width": "幅",
   "Height": "高さ",
   "Resize": "サイズ変更",
+  "Rename": "名前を変更",
   "MapRealm": "マップのレルム: {0}",
   "MapNoRealm": "レルム未定: マップに番号がありません。",
+  "MapDimensions": "マップサイズ: {0} × {1} m",
+  "MapFileSize": "ファイルサイズ：{0}",
+  "MapSizeWarningLarge": "このマップは通常より大きいです。",
+  "MapSizeWarningGiant": "このマップは巨大で、問題が発生する可能性があります。",
+  "MapSizeWarningUnreasonable": "このマップは合理的な範囲を超えています。動作は疑問です。",
+  "MapSizeWarningExtreme": "極端なサイズです。メモリ使用量が膨大で、ゲームまたはプランナーが失敗する可能性があります。",
   "Ready": "準備完了。",
   "Loading": "アーカイブを読み込み中…",
   "Loaded": "{0} 個のファイルを読み込み、{1} 個のテンプレートが見つかりました。",
@@ -117,6 +132,9 @@
   "Reverted": "{0} をゲーム内の状態に戻しました。",
   "MapCreated": "8 × 8 の新規マップを作成しました。",
   "Resized": "{0} × {1} にサイズ変更しました。",
+  "Renamed": "マップ名を {0} に変更しました。",
+  "RenameWarningTitle": "マップ名を変更",
+  "RenameWarningMessage": "レベルに固有の名前を付ける場合、ゲームが読み込んで認識できるよう、そのレベルをゲームの Asset Registry に登録する必要があります。\n\n「{0}」を「{1}」に変更しますか？",
   "ProjectImported": "{0} をインポートしました。",
   "ProjectExported": "{0} をエクスポートしました。",
   "DiscardTitle": "変更をエクスポートしますか？",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "合うタイルがありません: {0}。",
   "TilesFit": "{0} 個のタイルが合います: {1}。● は 3D ビューで描画されたものです。",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "別のマップ",
+  "TileFromThisMap": "このマップ",
+  "TileVariant": "種類",
+  "StampAutoVariant": "自動",
   "TileSlot": "スロット {0} / {1}",
   "TilesPlacing": "タイルを配置中… {0} / {1}",
   "TilesPlaced": "{0} 個のタイルを描画しました。{1} 個のセルに合うタイルがなく、{2} 個のタイルは何も描画しませんでした。そこにはブロックアウトが表示されます。",
@@ -199,6 +221,7 @@
   "TilesRealms": "タイルのあるレルム: {0}。",
   "FreeCamera": "フリーカメラ",
   "Compass": "時計",
+  "AutoScale": "自動スケール",
   "CompassNorth": "北",
   "CompassEast": "東",
   "CompassSouth": "南",
@@ -246,3 +269,9 @@
   "UndraftTip": "ランダムなマップ選択でこのテンプレートが再び選ばれるようにします。ゲームに反映するにはゲームパッケージ（.uasset）としてエクスポートしてください。",
   "Undrafted": "{0} は下書きではなくなりました。ゲームに反映するにはゲームパッケージ（.uasset）としてエクスポートしてください。"
 }
+
+
+
+
+
+

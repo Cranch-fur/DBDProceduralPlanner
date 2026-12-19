@@ -56,6 +56,10 @@ namespace DBDProceduralPlanner
     [ToolboxItem(false)]
     public class MapView : Control
     {
+        /* The smallest and largest scale of the manual scale mode, in percent of the standard tile size. */
+        public const int MinimumScalePercent = 10;
+        public const int MaximumScalePercent = 400;
+
         private TileMap map = null;
         private TileMatches matches = null;
         private MapViewMode mode = MapViewMode.Icons;
@@ -66,7 +70,32 @@ namespace DBDProceduralPlanner
         private bool isCompassShown = false;
         private List<CompassMark> compassMarks = new List<CompassMark>();
         private Rectangle selection = Rectangle.Empty;
+        private int[] selectedCells = Array.Empty<int>();
         private string emptyText = "";
+
+        private bool isAutoScale = true;
+        private int scalePercent = 100;
+        private int scrollX = 0;
+        private int scrollY = 0;
+        private int maximumScrollX = 0;
+        private int maximumScrollY = 0;
+
+        /* The part of the view the map is drawn in: the client area less the scroll bars shown in manual scale. */
+        private Rectangle viewport = Rectangle.Empty;
+
+        /* The scroll bar lanes and thumbs, drawn and hit-tested by the view itself. */
+        private Rectangle horizontalBar = Rectangle.Empty;
+        private Rectangle verticalBar = Rectangle.Empty;
+        private RectangleF horizontalThumb = RectangleF.Empty;
+        private RectangleF verticalThumb = RectangleF.Empty;
+
+        /* Which thumb is being dragged: 0 none, 1 horizontal, 2 vertical; and where it was grabbed. */
+        private int scrollDrag = 0;
+        private float scrollDragOffset = 0f;
+
+        /* The bars expand from a thin thumb to the full WinUI track while the pointer is over them or a thumb is dragged. */
+        private readonly AnimatedValue horizontalExpansion;
+        private readonly AnimatedValue verticalExpansion;
 
         private float cellSize = 0f;
         private float originX = 0f;
@@ -91,7 +120,10 @@ namespace DBDProceduralPlanner
             set
             {
                 this.map = value;
+                this.scrollX = 0;
+                this.scrollY = 0;
                 this.SetHover(-1, -1);
+                this.UpdateLayout();
                 this.Invalidate();
             }
         }
@@ -106,6 +138,67 @@ namespace DBDProceduralPlanner
             set
             {
                 this.mode = value;
+                this.Invalidate();
+            }
+        }
+
+
+        [Category("Appearance")]
+        [Description("Shrinks the map to fit the view while on. Off keeps the tiles at ScalePercent and adds scroll bars where the map doesn't fit.")]
+        [DefaultValue(true)]
+        public bool IsAutoScale
+        {
+            get { return this.isAutoScale; }
+            set
+            {
+                if (this.isAutoScale == value)
+                    return;
+
+                this.isAutoScale = value;
+                this.scrollX = 0;
+                this.scrollY = 0;
+                this.UpdateLayout();
+                this.Invalidate();
+            }
+        }
+
+
+        [Category("Appearance")]
+        [Description("Tile size in percent of the standard size while auto scale is off; 100 is the standard tile size.")]
+        [DefaultValue(100)]
+        public int ScalePercent
+        {
+            get { return this.scalePercent; }
+            set
+            {
+                int clamped = Math.Clamp(value, MinimumScalePercent, MaximumScalePercent);
+                if (clamped == this.scalePercent)
+                    return;
+
+                /* The point in the middle of the view stays there, as far as the scroll bars reach. */
+                bool isAnchored = this.isAutoScale == false && this.map != null && this.cellSize > 0f && this.viewport.Width > 0 && this.viewport.Height > 0;
+                float centerCellX = 0f;
+                float centerCellY = 0f;
+                if (isAnchored)
+                {
+                    centerCellX = (this.viewport.Left + this.viewport.Width / 2f - this.originX) / this.cellSize;
+                    centerCellY = (this.viewport.Top + this.viewport.Height / 2f - this.originY) / this.cellSize;
+                }
+
+                this.scalePercent = clamped;
+                this.UpdateLayout();
+
+                if (isAnchored)
+                {
+                    float baseX = this.originX + this.scrollX;
+                    float baseY = this.originY + this.scrollY;
+                    int desiredX = (int)Math.Round(baseX - (this.viewport.Left + this.viewport.Width / 2f - centerCellX * this.cellSize));
+                    int desiredY = (int)Math.Round(baseY - (this.viewport.Top + this.viewport.Height / 2f - centerCellY * this.cellSize));
+                    this.scrollX = desiredX;
+                    this.scrollY = desiredY;
+                    this.UpdateLayout();
+                }
+
                 this.Invalidate();
             }
         }
@@ -232,6 +325,22 @@ namespace DBDProceduralPlanner
         }
 
 
+        /* Several selected cells, drawn one by one; takes precedence over Selection while it has entries. */
+        [Category("Appearance")]
+        [Description("Cell indices outlined as selected; empty uses Selection instead.")]
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public int[] SelectedCells
+        {
+            get { return this.selectedCells; }
+            set
+            {
+                this.selectedCells = value ?? Array.Empty<int>();
+                this.Invalidate();
+            }
+        }
+
+
         /* The cell under the mouse, -1 when there's none. */
         [Browsable(false)]
         public int HoverX { get; private set; } = -1;
@@ -277,6 +386,8 @@ namespace DBDProceduralPlanner
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             this.TabStop = false;
+            this.horizontalExpansion = new AnimatedValue(this, 0f);
+            this.verticalExpansion = new AnimatedValue(this, 0f);
             Theme.Changed += Theme_Changed;
         }
 
@@ -306,25 +417,222 @@ namespace DBDProceduralPlanner
 
 
 
-        /* Square cells, as large as fit, centered. */
+        /*
+            * Square cells: as large as fit with auto scale, otherwise the chosen percent of the standard size.
+            * In manual scale the scroll bars appear on the axes the map doesn't fit on, and the map is centered on the axes it does fit on.
+        */
         private void UpdateLayout()
         {
+            this.viewport = this.ClientRectangle;
+            this.horizontalBar = Rectangle.Empty;
+            this.verticalBar = Rectangle.Empty;
+            this.horizontalThumb = RectangleF.Empty;
+            this.verticalThumb = RectangleF.Empty;
+            this.maximumScrollX = 0;
+            this.maximumScrollY = 0;
+
             if (this.map == null)
             {
                 this.cellSize = 0f;
                 return;
             }
 
-            /* The clock and the directions take a band around the map. */
-            Rectangle area = this.ClientRectangle;
-            if (this.isCompassShown)
-                area.Inflate(-this.GetCompassBand(), -this.GetCompassBand());
+            if (this.isAutoScale)
+            {
+                this.scrollX = 0;
+                this.scrollY = 0;
 
-            this.cellSize = Math.Min(area.Width / (float)this.map.Width, area.Height / (float)this.map.Height);
-            this.cellSize = (float)Math.Floor(Math.Max(4f, Math.Min(this.cellSize, this.Dp(112f))));
+                /* The clock and the directions take a band around the map. */
+                Rectangle area = this.ClientRectangle;
+                if (this.isCompassShown)
+                    area.Inflate(-this.GetCompassBand(), -this.GetCompassBand());
 
-            this.originX = area.Left + (float)Math.Floor((area.Width - this.cellSize * this.map.Width) / 2f);
-            this.originY = area.Top + (float)Math.Floor((area.Height - this.cellSize * this.map.Height) / 2f);
+                this.cellSize = Math.Min(area.Width / (float)this.map.Width, area.Height / (float)this.map.Height);
+                this.cellSize = (float)Math.Floor(Math.Max(4f, Math.Min(this.cellSize, this.Dp(112f))));
+
+                this.originX = area.Left + (float)Math.Floor((area.Width - this.cellSize * this.map.Width) / 2f);
+                this.originY = area.Top + (float)Math.Floor((area.Height - this.cellSize * this.map.Height) / 2f);
+                return;
+            }
+
+
+            /* The standard size is the largest cell auto scale uses, 112 pixels at 96 DPI. */
+            this.cellSize = (float)Math.Floor(Math.Max(4f, this.Dp(112f) * this.scalePercent / 100f));
+
+            float band = this.isCompassShown ? this.GetCompassBand() : 0f;
+            float contentWidth = this.map.Width * this.cellSize + band * 2f;
+            float contentHeight = this.map.Height * this.cellSize + band * 2f;
+            int barSize = (int)Math.Round(this.Dp(16f));
+
+            /* A bar on one side takes room from the other, so the second check counts the first bar already. */
+            bool hasVertical = contentHeight > this.ClientSize.Height;
+            bool hasHorizontal = contentWidth > this.ClientSize.Width - (hasVertical ? barSize : 0);
+            if (hasHorizontal)
+                hasVertical = contentHeight > this.ClientSize.Height - barSize;
+
+            this.viewport = new Rectangle(0, 0, this.ClientSize.Width - (hasVertical ? barSize : 0), this.ClientSize.Height - (hasHorizontal ? barSize : 0));
+
+            this.maximumScrollX = Math.Max(0, (int)Math.Ceiling(contentWidth - this.viewport.Width));
+            this.maximumScrollY = Math.Max(0, (int)Math.Ceiling(contentHeight - this.viewport.Height));
+            this.scrollX = Math.Clamp(this.scrollX, 0, this.maximumScrollX);
+            this.scrollY = Math.Clamp(this.scrollY, 0, this.maximumScrollY);
+
+            /* Axes that fit are centered, the others start at the edge and follow their scroll bar. */
+            float baseX = this.viewport.Left + (contentWidth <= this.viewport.Width ? (float)Math.Floor((this.viewport.Width - contentWidth) / 2f) : 0f) + band;
+            float baseY = this.viewport.Top + (contentHeight <= this.viewport.Height ? (float)Math.Floor((this.viewport.Height - contentHeight) / 2f) : 0f) + band;
+            this.originX = baseX - this.scrollX;
+            this.originY = baseY - this.scrollY;
+
+            if (hasHorizontal)
+                this.horizontalBar = new Rectangle(0, this.ClientSize.Height - barSize, Math.Max(0, this.ClientSize.Width - (hasVertical ? barSize : 0)), barSize);
+            if (hasVertical)
+                this.verticalBar = new Rectangle(this.ClientSize.Width - barSize, 0, barSize, Math.Max(0, this.ClientSize.Height - (hasHorizontal ? barSize : 0)));
+
+            this.horizontalThumb = this.MeasureThumb(this.horizontalBar, true, contentWidth, this.viewport.Width, this.scrollX, this.maximumScrollX);
+            this.verticalThumb = this.MeasureThumb(this.verticalBar, false, contentHeight, this.viewport.Height, this.scrollY, this.maximumScrollY);
+        }
+
+
+        /* Where the thumb of a bar sits and how long it is: a share of the track between the arrows, equal to the visible part of the content. */
+        private RectangleF MeasureThumb(Rectangle bar, bool isHorizontal, float contentSize, int viewSize, int scroll, int maximumScroll)
+        {
+            if (bar.IsEmpty || contentSize <= 0f)
+                return RectangleF.Empty;
+
+            float arrowLength = this.Dp(16f);
+            float barLength = isHorizontal ? bar.Width : bar.Height;
+            float trackLength = Math.Max(1f, barLength - arrowLength * 2f);
+            float thumbLength = Math.Max(this.Dp(24f), Math.Min(trackLength, trackLength * viewSize / contentSize));
+            float fraction = maximumScroll <= 0 ? 0f : Math.Clamp((float)scroll / maximumScroll, 0f, 1f);
+            float start = arrowLength + (trackLength - thumbLength) * fraction;
+
+            if (isHorizontal)
+                return new RectangleF(bar.Left + start, bar.Top, thumbLength, bar.Height);
+
+            return new RectangleF(bar.Left, bar.Top + start, bar.Width, thumbLength);
+        }
+
+
+        /* A click on an arrow moves one step, a click on the track beside the thumb moves a page. */
+        private bool StartScrollDrag(Point point)
+        {
+            float arrowLength = this.Dp(16f);
+            int step = Math.Max((int)Math.Round(this.Dp(32f)), (int)Math.Round(this.cellSize));
+
+            if (this.horizontalBar.Contains(point))
+            {
+                if (point.X >= this.horizontalThumb.Left && point.X <= this.horizontalThumb.Right)
+                {
+                    this.scrollDrag = 1;
+                    this.scrollDragOffset = point.X - this.horizontalThumb.Left;
+                    this.Capture = true;
+                }
+                else if (point.X < this.horizontalBar.Left + arrowLength)
+                    this.ScrollBy(-step, 0);
+                else if (point.X > this.horizontalBar.Right - arrowLength)
+                    this.ScrollBy(step, 0);
+                else
+                    this.ScrollBy(point.X < this.horizontalThumb.Left ? -this.viewport.Width : this.viewport.Width, 0);
+
+                return true;
+            }
+
+            if (this.verticalBar.Contains(point))
+            {
+                if (point.Y >= this.verticalThumb.Top && point.Y <= this.verticalThumb.Bottom)
+                {
+                    this.scrollDrag = 2;
+                    this.scrollDragOffset = point.Y - this.verticalThumb.Top;
+                    this.Capture = true;
+                }
+                else if (point.Y < this.verticalBar.Top + arrowLength)
+                    this.ScrollBy(0, -step);
+                else if (point.Y > this.verticalBar.Bottom - arrowLength)
+                    this.ScrollBy(0, step);
+                else
+                    this.ScrollBy(0, point.Y < this.verticalThumb.Top ? -this.viewport.Height : this.viewport.Height);
+
+                return true;
+            }
+
+            return false;
+        }
+
+
+        private void DragScroll(Point point)
+        {
+            float arrowLength = this.Dp(16f);
+
+            if (this.scrollDrag == 1)
+            {
+                float trackStart = this.horizontalBar.Left + arrowLength;
+                float travel = Math.Max(1f, this.horizontalBar.Width - arrowLength * 2f - this.horizontalThumb.Width);
+                float fraction = Math.Clamp((point.X - this.scrollDragOffset - trackStart) / travel, 0f, 1f);
+                this.SetScroll((int)Math.Round(fraction * this.maximumScrollX), this.scrollY);
+            }
+            else if (this.scrollDrag == 2)
+            {
+                float trackStart = this.verticalBar.Top + arrowLength;
+                float travel = Math.Max(1f, this.verticalBar.Height - arrowLength * 2f - this.verticalThumb.Height);
+                float fraction = Math.Clamp((point.Y - this.scrollDragOffset - trackStart) / travel, 0f, 1f);
+                this.SetScroll(this.scrollX, (int)Math.Round(fraction * this.maximumScrollY));
+            }
+        }
+
+
+        /* The bar under the pointer, or the one being dragged, expands to its full WinUI track; the other one stays a thin thumb. */
+        private void UpdateScrollHover(Point point)
+        {
+            bool isOverHorizontal = this.scrollDrag == 1 || (this.scrollDrag == 0 && this.horizontalBar.Contains(point));
+            bool isOverVertical = this.scrollDrag == 2 || (this.scrollDrag == 0 && this.verticalBar.Contains(point));
+            this.horizontalExpansion.Set(isOverHorizontal ? 1f : 0f, true);
+            this.verticalExpansion.Set(isOverVertical ? 1f : 0f, true);
+        }
+
+
+        private void ScrollBy(int deltaX, int deltaY)
+        {
+            this.SetScroll(this.scrollX + deltaX, this.scrollY + deltaY);
+        }
+
+
+        private void SetScroll(int newScrollX, int newScrollY)
+        {
+            int clampedX = Math.Clamp(newScrollX, 0, this.maximumScrollX);
+            int clampedY = Math.Clamp(newScrollY, 0, this.maximumScrollY);
+            if (clampedX == this.scrollX && clampedY == this.scrollY)
+                return;
+
+            this.scrollX = clampedX;
+            this.scrollY = clampedY;
+            this.UpdateLayout();
+            this.Invalidate();
+        }
+
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (this.isAutoScale == false && this.map != null && (this.verticalBar.IsEmpty == false || this.horizontalBar.IsEmpty == false))
+            {
+                bool isHorizontal = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
+                int notches = Math.Max(1, Math.Abs(e.Delta) / SystemInformation.MouseWheelScrollDelta);
+                int direction = e.Delta > 0 ? -1 : 1;
+                int lines = SystemInformation.MouseWheelScrollLines;
+
+                if (isHorizontal && this.horizontalBar.IsEmpty == false)
+                {
+                    int step = lines > 0 ? (int)Math.Round(this.cellSize) * lines : Math.Max(1, this.viewport.Width / 4);
+                    this.ScrollBy(direction * notches * step, 0);
+                }
+                else if (this.verticalBar.IsEmpty == false)
+                {
+                    int step = lines > 0 ? (int)Math.Round(this.cellSize) * lines : Math.Max(1, this.viewport.Height / 4);
+                    this.ScrollBy(0, direction * notches * step);
+                }
+                return;
+            }
+
+            base.OnMouseWheel(e);
         }
 
 
@@ -332,7 +640,7 @@ namespace DBDProceduralPlanner
         {
             cellX = -1;
             cellY = -1;
-            if (this.map == null || this.cellSize <= 0f || point.X < this.originX || point.Y < this.originY)
+            if (this.map == null || this.cellSize <= 0f || this.viewport.Contains(point) == false || point.X < this.originX || point.Y < this.originY)
                 return false;
 
             cellX = (int)((point.X - this.originX) / this.cellSize);
@@ -394,6 +702,14 @@ namespace DBDProceduralPlanner
             base.OnMouseDown(e);
             this.Focus();
 
+            /* Scroll bar presses never paint, even if the bars cover the edge of the map. */
+            this.UpdateLayout();
+            if (e.Button == MouseButtons.Left && this.StartScrollDrag(e.Location))
+            {
+                this.UpdateScrollHover(e.Location);
+                return;
+            }
+
             int cellX;
             int cellY;
             if (this.GetCellAt(e.Location, out cellX, out cellY) == false)
@@ -408,7 +724,7 @@ namespace DBDProceduralPlanner
                 return;
             }
 
-            if (e.Button == MouseButtons.Left && this.dragButton == MouseButtons.None && this.IsSelectLook())
+            if (e.Button == MouseButtons.Left && this.dragButton == MouseButtons.None && this.IsSelectLook() && this.isSelecting == false)
             {
                 EventHandler<MapCellEventArgs> clickHandler = this.CellClicked;
                 if (clickHandler != null)
@@ -435,6 +751,14 @@ namespace DBDProceduralPlanner
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+
+            if (this.scrollDrag != 0)
+            {
+                this.DragScroll(e.Location);
+                return;
+            }
+
+            this.UpdateScrollHover(e.Location);
 
             int cellX;
             int cellY;
@@ -488,6 +812,15 @@ namespace DBDProceduralPlanner
         {
             base.OnMouseUp(e);
 
+            if (this.scrollDrag != 0)
+            {
+                this.scrollDrag = 0;
+                this.Capture = false;
+                this.UpdateScrollHover(e.Location);
+                this.Invalidate();
+                return;
+            }
+
             if (e.Button == this.dragButton)
                 this.EndStroke();
         }
@@ -499,7 +832,10 @@ namespace DBDProceduralPlanner
             base.OnMouseCaptureChanged(e);
 
             if (this.Capture == false)
+            {
+                this.scrollDrag = 0;
                 this.EndStroke();
+            }
         }
 
 
@@ -521,6 +857,12 @@ namespace DBDProceduralPlanner
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
+
+            if (this.scrollDrag == 0)
+            {
+                this.horizontalExpansion.Set(0f, true);
+                this.verticalExpansion.Set(0f, true);
+            }
 
             if (this.dragButton == MouseButtons.None)
                 this.SetHover(-1, -1);
@@ -620,6 +962,10 @@ namespace DBDProceduralPlanner
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.PixelOffsetMode = PixelOffsetMode.Half;
 
+            /* In manual scale the map is clipped to the viewport, so nothing shows under the scroll bars. */
+            GraphicsState clipState = graphics.Save();
+            graphics.SetClip(this.viewport);
+
             if (this.mode == MapViewMode.Numbers)
             {
                 for (int y = 0; y < this.map.Height; y++)
@@ -632,6 +978,8 @@ namespace DBDProceduralPlanner
                 this.DrawSelection(graphics);
                 this.DrawHover(graphics);
                 this.DrawCompass(graphics, surface);
+                graphics.Restore(clipState);
+                this.DrawScrollBars(graphics, surface);
                 return;
             }
 
@@ -666,6 +1014,92 @@ namespace DBDProceduralPlanner
             this.DrawSelection(graphics);
             this.DrawHover(graphics);
             this.DrawCompass(graphics, surface);
+            graphics.Restore(clipState);
+            this.DrawScrollBars(graphics, surface);
+        }
+
+
+        /* The scroll bars of manual scale, drawn like LightScrollBar: a thin thumb at rest that opens into the WinUI track with arrows. */
+        private void DrawScrollBars(Graphics graphics, Color surface)
+        {
+            if (this.horizontalBar.IsEmpty == false)
+                this.DrawScrollBar(graphics, surface, this.horizontalBar, this.horizontalThumb, true, this.horizontalExpansion.Value);
+
+            if (this.verticalBar.IsEmpty == false)
+                this.DrawScrollBar(graphics, surface, this.verticalBar, this.verticalThumb, false, this.verticalExpansion.Value);
+        }
+
+
+        private void DrawScrollBar(Graphics graphics, Color surface, Rectangle bar, RectangleF thumbLane, bool isHorizontal, float expanded)
+        {
+            Palette palette = Theme.Palette;
+            float scale = this.DeviceDpi / 96f;
+            float arrowLength = this.Dp(16f);
+            Color trackColor = palette.FlyoutBackground;
+            Color arrowColor = Rendering.Compose(palette.ControlStrongFillDefault, Rendering.Compose(trackColor, surface));
+            Color thumbColor = palette.ControlStrongFillDefault;
+            float across = isHorizontal ? bar.Height : bar.Width;
+
+            if (expanded > 0.01f)
+            {
+                Rendering.FillRoundedRectangle(graphics, Color.FromArgb((int)Math.Round(trackColor.A * expanded), trackColor), bar, 6f * scale);
+
+                Color arrowShown = Color.FromArgb((int)Math.Round(255 * expanded), arrowColor);
+                float half = arrowLength / 2f;
+                if (isHorizontal)
+                {
+                    DrawScrollArrow(graphics, new PointF(bar.Left + half, bar.Top + across / 2f), 0, arrowShown, scale);
+                    DrawScrollArrow(graphics, new PointF(bar.Right - half, bar.Top + across / 2f), 1, arrowShown, scale);
+                }
+                else
+                {
+                    DrawScrollArrow(graphics, new PointF(bar.Left + across / 2f, bar.Top + half), 2, arrowShown, scale);
+                    DrawScrollArrow(graphics, new PointF(bar.Left + across / 2f, bar.Bottom - half), 3, arrowShown, scale);
+                }
+            }
+
+
+            /* The thin thumb rests near the outer edge, the expanded one sits in the middle, as in LightScrollBar. */
+            float thickness = (2f + 4f * expanded) * scale;
+            float offset = (across - thickness) / 2f + (across / 2f - 4f * scale) * (1f - expanded) * 0.5f;
+            float thumbStart = isHorizontal ? thumbLane.Left - bar.Left : thumbLane.Top - bar.Top;
+            float thumbLength = isHorizontal ? thumbLane.Width : thumbLane.Height;
+            RectangleF thumbBounds = isHorizontal
+                                         ? new RectangleF(bar.Left + thumbStart, bar.Top + offset, thumbLength, thickness)
+                                         : new RectangleF(bar.Left + offset, bar.Top + thumbStart, thickness, thumbLength);
+
+            Rendering.FillRoundedRectangle(graphics, thumbColor, thumbBounds, thickness / 2f);
+        }
+
+
+        /* The small triangles at the ends of an open scroll bar: 0 left, 1 right, 2 up, 3 down. */
+        private static void DrawScrollArrow(Graphics graphics, PointF center, int direction, Color color, float scale)
+        {
+            float size = 4f * scale;
+            PointF[] points;
+            switch (direction)
+            {
+                case 0:
+                    points = new PointF[] { new PointF(center.X - size / 2f, center.Y), new PointF(center.X + size / 2f, center.Y - size), new PointF(center.X + size / 2f, center.Y + size) };
+                    break;
+
+                case 1:
+                    points = new PointF[] { new PointF(center.X + size / 2f, center.Y), new PointF(center.X - size / 2f, center.Y - size), new PointF(center.X - size / 2f, center.Y + size) };
+                    break;
+
+                case 2:
+                    points = new PointF[] { new PointF(center.X, center.Y - size / 2f), new PointF(center.X + size, center.Y + size / 2f), new PointF(center.X - size, center.Y + size / 2f) };
+                    break;
+
+                default:
+                    points = new PointF[] { new PointF(center.X, center.Y + size / 2f), new PointF(center.X + size, center.Y - size / 2f), new PointF(center.X - size, center.Y - size / 2f) };
+                    break;
+            }
+
+            using (SolidBrush brush = new SolidBrush(color))
+            {
+                graphics.FillPolygon(brush, points);
+            }
         }
 
 
@@ -883,6 +1317,21 @@ namespace DBDProceduralPlanner
         /* The selected cells: a thick outline in the accent color, like the 3D view's, a little outside the tiles so it doesn't hide them. */
         private void DrawSelection(Graphics graphics)
         {
+            if (this.selectedCells.Length > 0)
+            {
+                foreach (int cell in this.selectedCells)
+                {
+                    int x = cell % this.map.Width;
+                    int y = cell / this.map.Width;
+                    if (this.map.IsInside(x, y) == false)
+                        continue;
+
+                    RectangleF cellBounds = Inflate(this.GetCellBounds(x, y), this.GetGap() / 2f);
+                    Rendering.DrawRoundedRectangle(graphics, Theme.Palette.AccentDefault, cellBounds, this.GetRadius() + this.GetGap() / 2f, this.Dp(3f));
+                }
+                return;
+            }
+
             if (this.selection.IsEmpty)
                 return;
 

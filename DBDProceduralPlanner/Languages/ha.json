@@ -49,7 +49,15 @@
   "ToolDensity": "Yawa",
   "ToolNumber": "Lamba",
   "ToolSelect": "Zaɓa",
-  "SelectHint": "Danna sel don zaɓar shi ka ga bayanansa; sake danna shi ko danna dama don sakin shi. Ctrl+danna yana zaɓa da kowane kayan aiki, Esc yana cire zaɓi.",
+  "ToolCell": "Kwaya",
+  "ToolEyedropper": "Bututu",
+  "SelectHint": "Danna kwaya don zaɓe ta; Shift+danna yana ƙara ko cire kwayoyi; ja zaɓi don matsar da shi (tsoffin kwayoyi suna zama fanko); ja wani wuri don zaɓar murabba'i. Danna dama ko Esc yana cire zaɓi.",
+  "EyedropperHint": "Danna kwaya don kwafin duk halayenta, sannan ka zana da kayan aikin Kwaya.",
+  "CellBrushEmptyHint": "Babu kwayar da aka kwafa tukuna. Yi amfani da Bututu a kan kwaya da farko.",
+  "CellBrushHint": "Kwayar da aka kwafa: {0}",
+  "CellCopied": "An kwafa kwayar.",
+  "MovedCells": "Kwayoyin da aka matsar: {0}.",
+  "SelectedCellsCount": "Zaɓaɓɓun kwayoyi: {0}",
   "Brush": "Burushi",
   "Rotation": "Juyawa",
   "Realm": "Daula",
@@ -100,8 +108,15 @@
   "Width": "Faɗi",
   "Height": "Tsawo",
   "Resize": "Canza girma",
+  "Rename": "Sake suna",
   "MapRealm": "Daular taswira: {0}",
   "MapNoRealm": "Babu daula tukuna: taswirar ba ta da Lambobi.",
+  "MapDimensions": "Girman taswirar: {0} × {1} m",
+  "MapFileSize": "Girman fayil: {0}",
+  "MapSizeWarningLarge": "Wannan taswirar ta fi ta yau da kullum girma.",
+  "MapSizeWarningGiant": "Wannan taswirar babba ce sosai kuma tana iya haifar da matsala.",
+  "MapSizeWarningUnreasonable": "Wannan taswirar ta wuce hankali: aikin yana da shakku.",
+  "MapSizeWarningExtreme": "Matsananciyar girma: amfani da ƙwaƙwalwar ajiya yana da yawa kuma wasan ko mai tsara zai iya gazawa.",
   "Ready": "A shirye.",
   "Loading": "Ana loda ma'ajiyoyi…",
   "Loaded": "An loda fayiloli {0}, an sami samfura {1}.",
@@ -117,6 +132,9 @@
   "Reverted": "An mayar da {0} kamar yadda yake a wasa.",
   "MapCreated": "An ƙirƙiri sabon taswira 8 × 8.",
   "Resized": "An canza girma zuwa {0} × {1}.",
+  "Renamed": "An sake sunan taswira zuwa {0}.",
+  "RenameWarningTitle": "Sake sunan taswira",
+  "RenameWarningMessage": "Idan ka ba matakin suna na musamman, dole ne ya kasance a cikin Asset Registry na wasan domin wasan ya iya loda shi da lissafta shi.\n\nA sake sunan “{0}” zuwa “{1}”?",
   "ProjectImported": "An shigo da {0}.",
   "ProjectExported": "An fitar da {0}.",
   "DiscardTitle": "Fitar da canje-canje?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Babu tayal da ya dace: {0}.",
   "TilesFit": "Tayal {0} sun dace: {1}. ● shi ne wanda duban 3D ya zana.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "wata taswira",
+  "TileFromThisMap": "wannan taswira",
+  "TileVariant": "Bambanci",
+  "StampAutoVariant": "Ta atomatik",
   "TileSlot": "gurbi {0} cikin {1}",
   "TilesPlacing": "Ana sanya tayal… {0} / {1}",
   "TilesPlaced": "An zana tayal {0}. Sel {1} ba su da tayal da ya dace, tayal {2} ba su zana komai ba; block-out yana nuna a can.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Daulolin da ke da tayal: {0}.",
   "FreeCamera": "Kyamara mai 'yanci",
   "Compass": "Agogo",
+  "AutoScale": "Sikelin atomatik",
   "CompassNorth": "A",
   "CompassEast": "G",
   "CompassSouth": "K",
@@ -246,3 +269,9 @@
   "UndraftTip": "Bari zaɓen taswira ba da tsari ba ya sake zaɓar wannan samfuri. Fitar da shi a matsayin kunshin wasa (.uasset) don kai canjin cikin wasan.",
   "Undrafted": "{0} ba daftari ba ne yanzu. Fitar da shi a matsayin kunshin wasa (.uasset) don kai canjin cikin wasan."
 }
+
+
+
+
+
+

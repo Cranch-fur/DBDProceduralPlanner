@@ -378,6 +378,31 @@ namespace DBDProceduralPlanner
         }
 
 
+        /*
+            * The package's weight as the archives keep it: its .uasset plus its .uexp when it has one.
+            * Zero when the template has no file (e.g. a map that came from a project, not an archive).
+        */
+        public long GetPackageSize(TemplateInfo template)
+        {
+            if (template == null || template.File == null)
+                return 0;
+
+            long size = Math.Max(0, template.File.Size);
+            GameFile companion = template.Companion;
+            if (companion == null)
+            {
+                string uexpPath = Path.ChangeExtension(template.Path, ".uexp");
+                if (this.provider.Files.TryGetValue(uexpPath, out GameFile found))
+                    companion = found;
+            }
+
+            if (companion != null)
+                size += Math.Max(0, companion.Size);
+
+            return size;
+        }
+
+
         /* The package of a template as the archives store it: the .uasset and its .uexp, the .uexp null when there's none. */
         public bool TryGetPackageFiles(string path, out byte[] uasset, out byte[] uexp)
         {

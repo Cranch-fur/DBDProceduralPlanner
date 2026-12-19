@@ -78,34 +78,57 @@ namespace DBDProceduralPlanner
                 mappings = new Usmap(mappingsPath);
 
             bool isSplit = uexpBytes != null && uexpBytes.Length > 0;
-            UAsset asset;
-            using (MemoryStream stream = new MemoryStream())
-            {
-                stream.Write(uassetBytes, 0, uassetBytes.Length);
-                if (isSplit)
-                    stream.Write(uexpBytes, 0, uexpBytes.Length);
+            UAsset asset = null;
+            NormalExport mapExport = null;
+            List<NormalExport> layerExports = null;
+            Exception readError = null;
 
-                stream.Position = 0;
+            /* The game's own version first; a package converted or rewritten by another tool may carry another header version. */
+            foreach (EngineVersion version in GetReadVersions(uassetBytes, game))
+            {
+                UAsset candidate;
                 try
                 {
-                    asset = new UAsset(new AssetBinaryReader(stream, null), GetEngineVersion(game), mappings, isSplit);
+                    using (MemoryStream stream = new MemoryStream())
+                    {
+                        stream.Write(uassetBytes, 0, uassetBytes.Length);
+                        if (isSplit)
+                            stream.Write(uexpBytes, 0, uexpBytes.Length);
+
+                        stream.Position = 0;
+                        candidate = new UAsset(new AssetBinaryReader(stream, null), version, mappings, isSplit);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    throw new TemplateException(T("ErrorUassetRead", ex.Message));
+                    if (readError == null)
+                        readError = ex;
+                    continue;
                 }
+
+                NormalExport candidateMap = candidate.Exports.OfType<NormalExport>().FirstOrDefault(export => export.GetExportClassType().ToString() == "PaperTileMap");
+                List<NormalExport> candidateLayers = GetLayerExports(candidate, candidateMap);
+                bool isComplete = candidateMap != null && candidateLayers.Count == map.Layers.Count && candidateLayers.All(export => export != null);
+                if (asset == null || isComplete)
+                {
+                    asset = candidate;
+                    mapExport = candidateMap;
+                    layerExports = candidateLayers;
+                }
+
+                if (isComplete)
+                    break;
             }
+
+            if (asset == null)
+                throw new TemplateException(T("ErrorUassetRead", readError != null ? readError.Message : ""));
 
             if (asset.HasUnversionedProperties && mappings == null)
                 throw new TemplateException(T("ErrorUassetMappings"));
 
-
-            NormalExport mapExport = asset.Exports.OfType<NormalExport>().FirstOrDefault(export => export.GetExportClassType().ToString() == "PaperTileMap");
             if (mapExport == null)
                 throw new TemplateException(T("ErrorNoTileMap"));
 
-            ArrayPropertyData layerArray = Find<ArrayPropertyData>(mapExport.Data, "TileLayers");
-            List<NormalExport> layerExports = layerArray == null ? new List<NormalExport>() : layerArray.Value.OfType<ObjectPropertyData>().Select(reference => reference.Value != null && reference.Value.IsExport() ? reference.Value.ToExport(asset) as NormalExport : null).ToList();
             if (layerExports.Count != map.Layers.Count || layerExports.Any(export => export == null))
                 throw new TemplateException(T("ErrorUassetLayers", layerExports.Count, map.Layers.Count));
 
@@ -142,11 +165,70 @@ namespace DBDProceduralPlanner
         }
 
 
+        /* The layers the map lists, in order; null entries stand for references that aren't layer exports. */
+        private static List<NormalExport> GetLayerExports(UAsset asset, NormalExport mapExport)
+        {
+            if (mapExport == null)
+                return new List<NormalExport>();
+
+            ArrayPropertyData layerArray = Find<ArrayPropertyData>(mapExport.Data, "TileLayers");
+            return layerArray == null ? new List<NormalExport>() : layerArray.Value.OfType<ObjectPropertyData>().Select(reference => reference.Value != null && reference.Value.IsExport() ? reference.Value.ToExport(asset) as NormalExport : null).ToList();
+        }
+
+
+        /*
+            * The engine version to read the package as, the game's own first. Cooked packages are unversioned (their header versions are zero),
+            * so a package written by another tool with the newer UE4 header (legacy -7) has to be read as a later UE4 version.
+        */
+        private static List<EngineVersion> GetReadVersions(byte[] uassetBytes, EGame game)
+        {
+            List<EngineVersion> versions = new List<EngineVersion>();
+            EngineVersion primary = GetEngineVersion(game);
+            versions.Add(primary);
+
+            int legacyFileVersion = uassetBytes.Length >= 8 ? BitConverter.ToInt32(uassetBytes, 4) : 0;
+            int lowest = 9;
+            int highest = 27;
+            if (legacyFileVersion == -6)
+                highest = 13;
+            else if (legacyFileVersion == -7)
+                lowest = 14;
+
+            List<EngineVersion> candidates = new List<EngineVersion>();
+            if (legacyFileVersion <= -8)
+            {
+                foreach (EngineVersion version in Enum.GetValues<EngineVersion>())
+                {
+                    string text = version.ToString();
+                    if (text.StartsWith("VER_UE5_", StringComparison.Ordinal) && char.IsDigit(text[text.Length - 1]))
+                        candidates.Add(version);
+                }
+            }
+            else
+            {
+                for (int number = highest; number >= lowest; number--)
+                {
+                    EngineVersion version;
+                    if (Enum.TryParse("VER_UE4_" + number, out version))
+                        candidates.Add(version);
+                }
+            }
+
+            foreach (EngineVersion candidate in candidates.OrderByDescending(version => (int)version))
+            {
+                if (versions.Contains(candidate) == false)
+                    versions.Add(candidate);
+            }
+
+            return versions;
+        }
+
+
         /*
             * The map is the object named after its package, so saved under another file name its object is renamed with it, or the game
-            * wouldn't find the map in the package.
+            * wouldn't find the map in the package (FModel then takes another export for the asset and the game fails to load it).
             * The name is changed in the package's name list, which renames everything using it (the layers' outer included); package paths
-            * ending in the old name are changed with it.
+            * ending in the old name, the asset registry record and soft package references are changed with it.
         */
         private static void RenameMap(UAsset asset, NormalExport mapExport, string name)
         {
@@ -157,21 +239,54 @@ namespace DBDProceduralPlanner
             IReadOnlyList<FString> names = asset.GetNameMapIndexList();
             for (int i = 0; i < names.Count; i++)
             {
-                string text = names[i].Value;
-                string renamed = null;
-                if (string.Equals(text, oldName, StringComparison.Ordinal))
-                    renamed = name;
-                else if (text.EndsWith("/" + oldName, StringComparison.Ordinal))
-                    renamed = text.Substring(0, text.Length - oldName.Length) + name;
-
-                if (renamed != null && asset.ContainsNameReference(new FString(renamed)) == false)
+                string renamed = RenameName(names[i].Value, oldName, name);
+                if (renamed != null)
                     asset.SetNameReference(i, new FString(renamed));
             }
 
             mapExport.ObjectName = Name(asset, name);
 
-            if (asset.FolderName != null && asset.FolderName.Value != null && asset.FolderName.Value.EndsWith("/" + oldName, StringComparison.Ordinal))
-                asset.FolderName = new FString(asset.FolderName.Value.Substring(0, asset.FolderName.Value.Length - oldName.Length) + name);
+            if (asset.FolderName != null && asset.FolderName.Value != null)
+            {
+                string renamed = RenameName(asset.FolderName.Value, oldName, name);
+                if (renamed != null)
+                    asset.FolderName = new FString(renamed);
+            }
+
+            if (asset.AssetRegistryRecords != null)
+            {
+                foreach (FAssetRegistryRecord record in asset.AssetRegistryRecords)
+                {
+                    if (string.Equals(record.ClassName, oldName, StringComparison.Ordinal))
+                        record.ClassName = name;
+                }
+            }
+
+            if (asset.SoftPackageReferenceList != null)
+            {
+                for (int i = 0; i < asset.SoftPackageReferenceList.Count; i++)
+                {
+                    string renamed = RenameName(asset.SoftPackageReferenceList[i].Value, oldName, name);
+                    if (renamed != null)
+                        asset.SoftPackageReferenceList[i] = new FString(renamed);
+                }
+            }
+        }
+
+
+        /* The old map name on its own or as the last part of a package path becomes the new name; anything else is left as it is. */
+        private static string RenameName(string text, string oldName, string name)
+        {
+            if (string.IsNullOrEmpty(text))
+                return null;
+
+            if (string.Equals(text, oldName, StringComparison.Ordinal))
+                return name;
+
+            if (text.EndsWith("/" + oldName, StringComparison.Ordinal))
+                return text.Substring(0, text.Length - oldName.Length) + name;
+
+            return null;
         }
 
 

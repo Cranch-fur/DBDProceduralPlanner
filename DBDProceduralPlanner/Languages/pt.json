@@ -49,7 +49,15 @@
   "ToolDensity": "Densidade",
   "ToolNumber": "Número",
   "ToolSelect": "Selecionar",
-  "SelectHint": "Clique em uma célula para selecioná-la e ver seus detalhes; clique de novo ou com o botão direito para soltá-la. Ctrl+clique seleciona com qualquer ferramenta, Esc desmarca.",
+  "ToolCell": "Célula",
+  "ToolEyedropper": "Conta-gotas",
+  "SelectHint": "Clique em uma célula para selecioná-la; Shift+clique adiciona ou remove células; arraste uma seleção para movê-la (as células antigas ficam vazias); arraste em outro lugar para selecionar um retângulo. Clique direito ou Esc desmarca.",
+  "EyedropperHint": "Clique em uma célula para copiar todas as suas propriedades e depois pinte com a ferramenta Célula.",
+  "CellBrushEmptyHint": "Nenhuma célula copiada ainda. Use o Conta-gotas em uma célula primeiro.",
+  "CellBrushHint": "Célula copiada: {0}",
+  "CellCopied": "Célula copiada.",
+  "MovedCells": "Células movidas: {0}.",
+  "SelectedCellsCount": "Células selecionadas: {0}",
   "Brush": "Pincel",
   "Rotation": "Rotação",
   "Realm": "Reino",
@@ -100,8 +108,15 @@
   "Width": "Largura",
   "Height": "Altura",
   "Resize": "Redimensionar",
+  "Rename": "Renomear",
   "MapRealm": "Reino do mapa: {0}",
   "MapNoRealm": "Ainda sem reino: o mapa não tem Números.",
+  "MapDimensions": "Tamanho do mapa: {0} × {1} m",
+  "MapFileSize": "Tamanho do arquivo: {0}",
+  "MapSizeWarningLarge": "Este mapa é maior do que o normal.",
+  "MapSizeWarningGiant": "Este mapa é gigantesco e pode causar problemas.",
+  "MapSizeWarningUnreasonable": "Este mapa passa do razoável: o desempenho é duvidoso.",
+  "MapSizeWarningExtreme": "Tamanho extremo: o uso de memória é enorme e o jogo ou o planejador podem falhar.",
   "Ready": "Pronto.",
   "Loading": "Carregando arquivos…",
   "Loaded": "{0} arquivos carregados, {1} modelos encontrados.",
@@ -117,6 +132,9 @@
   "Reverted": "{0} restaurado como está no jogo.",
   "MapCreated": "Novo mapa 8 × 8 criado.",
   "Resized": "Redimensionado para {0} × {1}.",
+  "Renamed": "Mapa renomeado para {0}.",
+  "RenameWarningTitle": "Renomear mapa",
+  "RenameWarningMessage": "Se você der ao nível um nome único, ele precisa estar no Asset Registry do jogo para que o jogo possa carregá-lo e considerá-lo.\n\nRenomear “{0}” para “{1}”?",
   "ProjectImported": "{0} importado.",
   "ProjectExported": "{0} exportado.",
   "DiscardTitle": "Exportar alterações?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Nenhum tile cabe: {0}.",
   "TilesFit": "{0} tiles cabem: {1}. ● é o que a visualização 3D desenhou.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "outro mapa",
+  "TileFromThisMap": "este mapa",
+  "TileVariant": "Variante",
+  "StampAutoVariant": "Automático",
   "TileSlot": "slot {0} de {1}",
   "TilesPlacing": "Posicionando tiles… {0} / {1}",
   "TilesPlaced": "{0} tiles desenhados. {1} células não têm tile que caiba, {2} tiles não desenharam nada; ali aparece o block-out.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Reinos com tiles: {0}.",
   "FreeCamera": "Câmera livre",
   "Compass": "Relógio",
+  "AutoScale": "Escala automática",
   "CompassNorth": "N",
   "CompassEast": "L",
   "CompassSouth": "S",
@@ -246,3 +269,9 @@
   "UndraftTip": "Deixa a seleção aleatória de mapas escolher este modelo de novo. Exporte-o como pacote do jogo (.uasset) para levar a mudança ao jogo.",
   "Undrafted": "{0} não é mais um rascunho. Exporte-o como pacote do jogo (.uasset) para levar a mudança ao jogo."
 }
+
+
+
+
+
+

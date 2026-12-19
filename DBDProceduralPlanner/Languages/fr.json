@@ -49,7 +49,15 @@
   "ToolDensity": "Densité",
   "ToolNumber": "Numéro",
   "ToolSelect": "Sélection",
-  "SelectHint": "Cliquez sur une case pour la sélectionner et voir ses détails ; cliquez de nouveau ou faites un clic droit pour la libérer. Ctrl+clic sélectionne avec n’importe quel outil, Esc désélectionne.",
+  "ToolCell": "Cellule",
+  "ToolEyedropper": "Pipette",
+  "SelectHint": "Cliquez sur une cellule pour la sélectionner ; Maj+clic ajoute ou retire des cellules ; faites glisser une sélection pour la déplacer (les anciennes cellules deviennent vides) ; faites glisser ailleurs pour sélectionner un rectangle. Clic droit ou Échap désélectionne.",
+  "EyedropperHint": "Cliquez sur une cellule pour copier toutes ses propriétés, puis peignez avec l'outil Cellule.",
+  "CellBrushEmptyHint": "Aucune cellule copiée. Utilisez d'abord la Pipette sur une cellule.",
+  "CellBrushHint": "Cellule copiée : {0}",
+  "CellCopied": "Cellule copiée.",
+  "MovedCells": "Cellules déplacées : {0}.",
+  "SelectedCellsCount": "Cellules sélectionnées : {0}",
   "Brush": "Pinceau",
   "Rotation": "Rotation",
   "Realm": "Royaume",
@@ -100,8 +108,15 @@
   "Width": "Largeur",
   "Height": "Hauteur",
   "Resize": "Redimensionner",
+  "Rename": "Renommer",
   "MapRealm": "Royaume de la carte : {0}",
-  "MapNoRealm": "Pas encore de royaume : la carte n’a aucun Numéro.",
+  "MapNoRealm": "Pas encore de royaume : la carte n’a aucun Numéro.",
+  "MapDimensions": "Taille de la carte : {0} × {1} m",
+  "MapFileSize": "Taille du fichier : {0}",
+  "MapSizeWarningLarge": "Cette carte est plus grande que d'habitude.",
+  "MapSizeWarningGiant": "Cette carte est gigantesque et peut causer des problèmes.",
+  "MapSizeWarningUnreasonable": "Cette carte dépasse le raisonnable : les performances sont douteuses.",
+  "MapSizeWarningExtreme": "Taille extrême : la mémoire utilisée est énorme et le jeu ou le planificateur peuvent échouer.",
   "Ready": "Prêt.",
   "Loading": "Chargement des archives…",
   "Loaded": "{0} fichiers chargés, {1} modèles trouvés.",
@@ -117,6 +132,9 @@
   "Reverted": "{0} restauré tel qu’il est dans le jeu.",
   "MapCreated": "Nouvelle carte 8 × 8 créée.",
   "Resized": "Redimensionnée en {0} × {1}.",
+  "Renamed": "Carte renommée en {0}.",
+  "RenameWarningTitle": "Renommer la carte",
+  "RenameWarningMessage": "Si vous donnez au niveau un nom unique, il doit figurer dans l'Asset Registry du jeu pour que celui-ci puisse le charger et en tenir compte.\n\nRenommer « {0} » en « {1} » ?",
   "ProjectImported": "{0} importé.",
   "ProjectExported": "{0} exporté.",
   "DiscardTitle": "Exporter les modifications ?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Aucune tuile ne convient : {0}.",
   "TilesFit": "{0} tuiles conviennent : {1}. ● est celle que la vue 3D a dessinée.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "autre carte",
+  "TileFromThisMap": "cette carte",
+  "TileVariant": "Variante",
+  "StampAutoVariant": "Automatique",
   "TileSlot": "emplacement {0} sur {1}",
   "TilesPlacing": "Placement des tuiles… {0} / {1}",
   "TilesPlaced": "{0} tuiles dessinées. {1} cases n’ont aucune tuile qui convient, {2} tuiles n’ont rien dessiné ; le block-out s’affiche à ces endroits.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Royaumes avec des tuiles : {0}.",
   "FreeCamera": "Caméra libre",
   "Compass": "Horloge",
+  "AutoScale": "Échelle automatique",
   "CompassNorth": "N",
   "CompassEast": "E",
   "CompassSouth": "S",
@@ -246,3 +269,9 @@
   "UndraftTip": "Laisser la sélection aléatoire des cartes choisir de nouveau ce modèle. Exportez-le en paquet du jeu (.uasset) pour porter la modification dans le jeu.",
   "Undrafted": "{0} n'est plus un brouillon. Exportez-le en paquet du jeu (.uasset) pour porter la modification dans le jeu."
 }
+
+
+
+
+
+

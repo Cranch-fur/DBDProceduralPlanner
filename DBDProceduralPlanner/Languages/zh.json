@@ -49,7 +49,15 @@
   "ToolDensity": "密度",
   "ToolNumber": "编号",
   "ToolSelect": "选择",
-  "SelectHint": "单击格子以选中并查看详情；再次单击或右键单击可取消。Ctrl+单击可在任何工具下选择，Esc 取消选择。",
+  "ToolCell": "单元格",
+  "ToolEyedropper": "吸管",
+  "SelectHint": "单击单元格以选中；Shift+单击添加或移除单元格；拖动选区可移动它（原位置变为空单元格）；在其他位置拖动可选择矩形。右键或 Esc 取消选择。",
+  "EyedropperHint": "单击单元格以复制其所有属性，然后使用“单元格”工具绘制。",
+  "CellBrushEmptyHint": "尚未复制单元格。请先用吸管选取一个单元格。",
+  "CellBrushHint": "已复制的单元格：{0}",
+  "CellCopied": "已复制单元格。",
+  "MovedCells": "已移动单元格：{0}。",
+  "SelectedCellsCount": "已选单元格：{0}",
   "Brush": "画笔",
   "Rotation": "旋转",
   "Realm": "领域",
@@ -100,8 +108,15 @@
   "Width": "宽度",
   "Height": "高度",
   "Resize": "调整大小",
+  "Rename": "重命名",
   "MapRealm": "地图领域：{0}",
   "MapNoRealm": "尚无领域：地图没有编号。",
+  "MapDimensions": "地图大小：{0} × {1} 米",
+  "MapFileSize": "文件大小：{0}",
+  "MapSizeWarningLarge": "这张地图比通常更大。",
+  "MapSizeWarningGiant": "这张地图非常巨大，可能会出现问题。",
+  "MapSizeWarningUnreasonable": "这张地图超出了合理范围：性能存疑。",
+  "MapSizeWarningExtreme": "极端大小：内存占用巨大，游戏或规划器可能会失败。",
   "Ready": "就绪。",
   "Loading": "正在加载归档…",
   "Loaded": "已加载 {0} 个文件，找到 {1} 个模板。",
@@ -117,6 +132,9 @@
   "Reverted": "已恢复为游戏中的 {0}。",
   "MapCreated": "已创建 8 × 8 的新地图。",
   "Resized": "已调整为 {0} × {1}。",
+  "Renamed": "地图已重命名为 {0}。",
+  "RenameWarningTitle": "重命名地图",
+  "RenameWarningMessage": "如果给关卡起唯一名称，它必须位于游戏的 Asset Registry 中，游戏才能加载并识别它。\n\n要将“{0}”重命名为“{1}”吗？",
   "ProjectImported": "已导入 {0}。",
   "ProjectExported": "已导出 {0}。",
   "DiscardTitle": "导出更改？",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "没有匹配的地块：{0}。",
   "TilesFit": "{0} 个地块匹配：{1}。● 为 3D 视图绘制的地块。",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "其他地图",
+  "TileFromThisMap": "当前地图",
+  "TileVariant": "变体",
+  "StampAutoVariant": "自动",
   "TileSlot": "{1} 的槽位 {0}",
   "TilesPlacing": "正在放置地块… {0} / {1}",
   "TilesPlaced": "已绘制 {0} 个地块。{1} 个格子没有匹配的地块，{2} 个地块未绘制任何内容；这些位置显示白模。",
@@ -199,6 +221,7 @@
   "TilesRealms": "有地块的领域：{0}。",
   "FreeCamera": "自由视角",
   "Compass": "时钟",
+  "AutoScale": "自动缩放",
   "CompassNorth": "北",
   "CompassEast": "东",
   "CompassSouth": "南",
@@ -246,3 +269,9 @@
   "UndraftTip": "让随机地图选择重新可以选中此模板。导出为游戏包（.uasset）以将更改带入游戏。",
   "Undrafted": "{0} 已不再是草稿。导出为游戏包（.uasset）以将更改带入游戏。"
 }
+
+
+
+
+
+

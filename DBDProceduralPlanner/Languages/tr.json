@@ -49,7 +49,15 @@
   "ToolDensity": "Yoğunluk",
   "ToolNumber": "Sayı",
   "ToolSelect": "Seç",
-  "SelectHint": "Bir hücreyi seçip ayrıntılarını görmek için tıklayın; bırakmak için yeniden tıklayın veya sağ tıklayın. Ctrl+tık her araçla seçer, Esc seçimi kaldırır.",
+  "ToolCell": "Hücre",
+  "ToolEyedropper": "Damlalık",
+  "SelectHint": "Bir hücreyi seçmek için tıklayın; Shift+tıklama hücre ekler veya çıkarır; seçimi taşımak için sürükleyin (eski hücreler boş kalır); başka yerde sürükleyerek dikdörtgen seçin. Sağ tıklama veya Esc seçimi kaldırır.",
+  "EyedropperHint": "Tüm özelliklerini kopyalamak için bir hücreye tıklayın, ardından Hücre aracıyla boyayın.",
+  "CellBrushEmptyHint": "Henüz hücre kopyalanmadı. Önce Damlalık ile bir hücre alın.",
+  "CellBrushHint": "Kopyalanan hücre: {0}",
+  "CellCopied": "Hücre kopyalandı.",
+  "MovedCells": "Taşınan hücreler: {0}.",
+  "SelectedCellsCount": "Seçilen hücreler: {0}",
   "Brush": "Fırça",
   "Rotation": "Döndürme",
   "Realm": "Diyar",
@@ -100,8 +108,15 @@
   "Width": "Genişlik",
   "Height": "Yükseklik",
   "Resize": "Yeniden boyutlandır",
+  "Rename": "Yeniden adlandır",
   "MapRealm": "Haritanın diyarı: {0}",
   "MapNoRealm": "Henüz diyar yok: haritada Sayı yok.",
+  "MapDimensions": "Harita boyutu: {0} × {1} m",
+  "MapFileSize": "Dosya boyutu: {0}",
+  "MapSizeWarningLarge": "Bu harita normalden daha büyük.",
+  "MapSizeWarningGiant": "Bu harita devasa ve sorunlara yol açabilir.",
+  "MapSizeWarningUnreasonable": "Bu harita makul sınırların ötesinde: performans şüpheli.",
+  "MapSizeWarningExtreme": "Aşırı boyut: bellek kullanımı çok yüksek, oyun veya planlayıcı başarısız olabilir.",
   "Ready": "Hazır.",
   "Loading": "Arşivler yükleniyor…",
   "Loaded": "{0} dosya yüklendi, {1} şablon bulundu.",
@@ -117,6 +132,9 @@
   "Reverted": "{0} oyundaki haline döndürüldü.",
   "MapCreated": "Yeni 8 × 8 harita oluşturuldu.",
   "Resized": "{0} × {1} olarak yeniden boyutlandırıldı.",
+  "Renamed": "Harita {0} olarak yeniden adlandırıldı.",
+  "RenameWarningTitle": "Haritayı yeniden adlandır",
+  "RenameWarningMessage": "Seviyeye benzersiz bir ad verirseniz, oyunun onu yükleyip hesaba katabilmesi için oyunun Asset Registry'sinde bulunması gerekir.\n\n“{0}” adını “{1}” olarak değiştirilsin mi?",
   "ProjectImported": "{0} içe aktarıldı.",
   "ProjectExported": "{0} dışa aktarıldı.",
   "DiscardTitle": "Değişiklikler dışa aktarılsın mı?",
@@ -171,6 +189,10 @@
   "TilesNoneFit": "Uyan karo yok: {0}.",
   "TilesFit": "{0} karo uyuyor: {1}. ● 3D görünümün çizdiğidir.",
   "TileDetails": "{0} × {1} · {2} %",
+  "TileFromOtherMap": "başka harita",
+  "TileFromThisMap": "bu harita",
+  "TileVariant": "Varyant",
+  "StampAutoVariant": "Otomatik",
   "TileSlot": "yuva {0} / {1}",
   "TilesPlacing": "Karolar yerleştiriliyor… {0} / {1}",
   "TilesPlaced": "{0} karo çizildi. {1} hücreye uyan karo yok, {2} karo hiçbir şey çizmedi; oralarda kaba taslak görünür.",
@@ -199,6 +221,7 @@
   "TilesRealms": "Karosu olan diyarlar: {0}.",
   "FreeCamera": "Serbest kamera",
   "Compass": "Saat",
+  "AutoScale": "Otomatik ölçek",
   "CompassNorth": "K",
   "CompassEast": "D",
   "CompassSouth": "G",
@@ -246,3 +269,9 @@
   "UndraftTip": "Rastgele harita seçiminin bu şablonu yeniden seçmesine izin verir. Değişikliği oyuna taşımak için oyun paketi (.uasset) olarak dışa aktarın.",
   "Undrafted": "{0} artık taslak değil. Değişikliği oyuna taşımak için oyun paketi (.uasset) olarak dışa aktarın."
 }
+
+
+
+
+
+
